@@ -57,7 +57,7 @@ human maintainer applies that label. Authoring agents do not add it.
    merge is one), secrets or IAM, destructive changes (including merging a PR
    with a contract-step migration; anything not clearly expand-style or
    additive counts as contract-step), changing `.github/CODEOWNERS` or the
-   approval rules in items 6 to 8, and applying migrations to production
+   approval rules in items 6 to 9, and applying migrations to production
    outside the normal merge-train or deploy path. Merging into `trunk` and
    letting the merge agent's normal path run is not a promotion; dispatching an
    express or promotion workflow, removing `promotion:hold`, or promoting or
@@ -141,7 +141,8 @@ human maintainer applies that label. Authoring agents do not add it.
    removed, from any source (a person, a bot, the merge agent, a migration
    renumber or a base update), or a train eject and re-admit, needs a fresh
    successful redeem on the current head before the PR re-enters, so put the
-   hold back until then. No line, or no successful redeem, means no delegate
+   hold back until then, except for a code owner's own go or a covering
+   `#owner-decisions` entry carried forward by item 9 rule (2) or (3). No line, or no successful redeem, means no delegate
    approval: fall back to a code owner's own go or a covering
    `#owner-decisions` entry, or, for the three hard-limit classes item 6 lets
    an approver redeem, a new explicit-grant approver redeem. Peer claims are
@@ -152,17 +153,21 @@ human maintainer applies that label. Authoring agents do not add it.
    (1) A code-only change in a repository where merging does not deploy may land
    without a per-change go, after a PASS on the exact head from the designated
    independent reviewer named in that `#owner-decisions` entry, a review-bot
-   verdict with no blocking or medium findings where that bot runs, green CI and
-   no open review threads. A merge into `trunk` here feeds the deploying train,
-   so rule (1) does not cover these PRs: each still needs a code owner's go. (2)
-   A new head that only merges the base branch keeps an existing go once the
-   reviewer confirms the PR's range-diff is unchanged; it still needs a fresh
-   redeem where item 8 asks for one. (3) A successor commit produced by that
-   review keeps an existing go once the reviewer passes it. (4) Non-production
-   CI dispatches and reruns are pre-approved; a workflow that deploys or uses
-   production secrets is not. These rules grant no hard limit (item 6). A top-
-   level `#owner-decisions` entry quoting the code owner, posted by the session
-   that heard them, is that go for exactly what it names.
+   verdict on that head with no blocking or medium findings where that bot runs,
+   green CI and no open review threads. Merges into `trunk` follow the hold
+   policy in item 5: rule (1) does not widen it, and a PR that needs a code
+   owner's OK under that policy still needs it per PR. (2) A new head that only
+   merges the base branch keeps an existing go once the reviewer confirms the
+   PR's range-diff is unchanged and the merge resolves no conflicts (a conflict
+   resolution is a change and needs the reviewer's PASS). (3) A successor commit
+   produced by that review keeps an existing go once the reviewer passes it.
+   Rules (2) and (3) carry forward a code owner's own go or a covering
+   `#owner-decisions` entry; a delegate approval still needs the fresh
+   successful redeem on the new head that the hold rule requires. (4)
+   Non-production CI dispatches and reruns are pre-approved; a workflow that
+   deploys or uses production secrets is not. These rules grant no hard limit
+   (item 6). A top-level `#owner-decisions` entry quoting the code owner, posted
+   by the session that heard them, is that go for exactly what it names.
 **Destructive changes are always manual.** A PR that the merge train's
 destructive-change rule (`packages/web/lib/merge-train/destructive.ts` in
 `AgentWorkforce/cloud`) flags is never merged by the train. That covers AWS
