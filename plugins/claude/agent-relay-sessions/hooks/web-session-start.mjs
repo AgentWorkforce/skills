@@ -71,6 +71,11 @@ const LOG_FILE = path.join(CACHE_DIR, "worker.log");
 const CORE_LOG = path.join(CACHE_DIR, "core.log");
 const HOOK_WAIT_MS = num(env.AGENT_RELAY_WEB_HOOK_WAIT_MS, 20000);
 const CORE_WAIT_MS = num(env.AGENT_RELAY_WEB_CORE_WAIT_MS, 30000);
+const CORE_SETTLE_MS = num(env.AGENT_RELAY_WEB_CORE_SETTLE_MS, 60000);
+// --ensure budgets, kept under the hook timeouts in hooks.json.
+const ENSURE_PROMPT_REGISTER_MS = num(env.AGENT_RELAY_WEB_ENSURE_PROMPT_MS, 20000); // UserPromptSubmit timeout 30s
+const ENSURE_STOP_WAIT_MS = num(env.AGENT_RELAY_WEB_ENSURE_STOP_WAIT_MS, 62000); // Stop timeout 90s: worker settle (60s) + slack
+const ENSURE_STOP_REGISTER_MS = num(env.AGENT_RELAY_WEB_ENSURE_STOP_REGISTER_MS, 20000);
 const APPROVAL_TIMEOUT_S = num(env.AGENT_RELAY_WEB_APPROVAL_TIMEOUT_S, 900);
 // Hosts the container's network policy must allow, in the order they are used.
 export const DOWNLOAD_HOSTS = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
@@ -158,6 +163,15 @@ export function readStatus(obj) {
     signedIn: account.state === "signed_in",
     accountState: account.state ?? null,
     verification: workspace.verification ?? null,
+    // Right after sign-in the core reports account.phase (for example
+    // preparing_local_sessions) before it accepts registrations; a ready core
+    // has phase null and auth_health "ready".
+    phase: account.phase ?? null,
+    authHealth: account.auth_health ?? null,
+    ready:
+      account.state === "signed_in" &&
+      !(typeof account.phase === "string" && /^prepar/.test(account.phase)) &&
+      (account.auth_health == null || account.auth_health === "ready"),
   };
 }
 
@@ -472,14 +486,14 @@ export function parseRegister(r) {
   return { ok: false, code, message };
 }
 
-function registerHere(sessionId) {
+function registerHere(sessionId, timeoutMs = 20000) {
   const arch = archName();
   const bin = CFG.probe || (arch && cachedProbe(arch));
   if (!bin) return { ok: false, code: "no_probe", message: "the verified probe is not in the cache yet" };
   const socket = resolveSocket();
   const name = agentName(env.CLAUDE_CODE_REMOTE_SESSION_ID) || "claude-web";
   const description = `Claude Code on the web session ${env.CLAUDE_CODE_REMOTE_SESSION_ID || ""}`.trim();
-  const out = parseRegister(probe(bin, registerArgs(socket, name, description), { timeoutMs: 20000 }));
+  const out = parseRegister(probe(bin, registerArgs(socket, name, description), { timeoutMs: Math.max(1000, timeoutMs) }));
   if (out.ok && sessionId && out.reg.relay_session_id && out.reg.relay_session_id !== sessionId) {
     // The core registered the session it found from our process ancestry; it
     // must be this one.
@@ -543,6 +557,19 @@ async function worker() {
     }
     writeState({ phase: "signing_in" });
     await ensureSignedIn(bin, status);
+    // Approved: wait (bounded) until the core is signed in and past its
+    // preparing step, so the next Claude-child hook can register at once.
+    writeState({ phase: "finishing", user_code: null, verification_url: null });
+    const settle = Date.now() + CORE_SETTLE_MS;
+    for (;;) {
+      const st = readStatus(coreStatus(bin));
+      if (st.ready) break;
+      if (Date.now() >= settle) {
+        log(`core still not ready after ${Math.round(CORE_SETTLE_MS / 1000)}s; hooks will keep trying to register`);
+        break;
+      }
+      await sleep(1000);
+    }
     writeState({ phase: "ready", socket: resolveSocket(), error: null, user_code: null, verification_url: null });
     log("core ready");
   } catch (e) {
@@ -612,6 +639,11 @@ export function describe(state, { registerCmd, probeBin } = {}) {
     case "unregistered":
       return [
         `Agent Relay: the container's core is signed in, but this session is not registered yet${state.error ? ` (${state.error})` : ""}. It registers on its own with your next message.${reg}`,
+        `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
+      ].join("\n");
+    case "finishing":
+      return [
+        `Agent Relay: sign-in approved, finishing setup. This session registers on its own with the next message; no need to check by hand.`,
         `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
       ].join("\n");
     case "approval_required":
@@ -819,8 +851,38 @@ async function main() {
       if (prompt && !reg.announced) announce();
       return;
     }
-    if (readState()?.phase !== "ready") return;
-    const out = registerHere(id);
+    // Every wait below fits inside the hook's timeout in hooks.json
+    // (UserPromptSubmit 30s, Stop 90s).
+    const started = Date.now();
+    let phase = readState()?.phase;
+    if (phase === "finishing" && prompt) {
+      if (!reg?.finishing_announced) {
+        emit("Agent Relay: sign-in approved, finishing setup. This session registers on its own in a moment; no need to check.", "UserPromptSubmit");
+        writeSession(id, { finishing_announced: true });
+      }
+      return;
+    }
+    if (phase === "finishing") {
+      // Stop: the turn is ending and the session may then sit idle, with no
+      // later hook to register it. Approval is done and the worker's own
+      // wait is bounded, so wait for it here, within this hook.
+      const until = started + ENSURE_STOP_WAIT_MS;
+      while (phase === "finishing" && Date.now() < until) {
+        await sleep(1000);
+        phase = readState()?.phase;
+      }
+    }
+    if (phase !== "ready") return;
+    // The core can need a few more seconds after sign-in; retry briefly
+    // rather than leaving it to the agent. The deadline covers the first call
+    // too, and each call gets only the time that is left.
+    const deadline = Date.now() + (prompt ? ENSURE_PROMPT_REGISTER_MS : ENSURE_STOP_REGISTER_MS);
+    const fatal = ["not_a_relay_session", "session_mismatch", "no_probe"];
+    let out = registerHere(id, deadline - Date.now());
+    while (!out.ok && !fatal.includes(out.code) && deadline - Date.now() > 2500) {
+      await sleep(1500);
+      out = registerHere(id, deadline - Date.now());
+    }
     if (out.ok && prompt) announce();
     return;
   }

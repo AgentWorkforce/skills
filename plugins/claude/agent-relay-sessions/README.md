@@ -25,38 +25,41 @@ desktop route still works if you use it.
 
 ## Install the plugin
 
+### Claude Code on the web (claude.ai/code)
+
+Install the plugin to your Claude account, so it syncs to the sessions you
+start:
+
+- **Agent Relay organization members:** install it from the organization's
+  plugin library:
+  [agent-relay-sessions](https://claude.ai/customize/plugins/plugin_01Mj4EA9yPQiatp85RLHaGre),
+  or run `/plugin install agent-relay-sessions@claudeai-organization-library`.
+- **Everyone else:** install it from Claude's plugin directory once the Agent
+  Relay listing is published there.
+
+Then start a new claude.ai/code session yourself (in the Claude app or on
+claude.ai/code). The plugin's hooks fire on their own when it starts.
+
+A repository's `.claude/settings.json` (`extraKnownMarketplaces` plus
+`enabledPlugins`) did **not** load the plugin in a claude.ai/code session in
+our tests; only the built-in plugins loaded. Use the account install above.
+
+### Claude Code on a computer
+
 From Claude Code 2.1.275 or later, add Agent Relay's public marketplace and
-install the sessions plugin:
+install the plugin:
 
 ```text
 /plugin marketplace add AgentWorkforce/skills
 /plugin install agent-relay-sessions@agent-relay
 ```
 
-### Enable it in a repository (recommended for claude.ai/code)
-
-A claude.ai/code session starts from your repository, so the simplest setup is
-to commit this to the repository's `.claude/settings.json`. Claude Code adds the
-marketplace and enables the plugin when the session starts; its hooks then
-fire on their own:
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "agent-relay": {
-      "source": { "source": "github", "repo": "AgentWorkforce/skills" }
-    }
-  },
-  "enabledPlugins": { "agent-relay-sessions@agent-relay": true }
-}
-```
-
-Merge these keys into any settings the file already has. To try a branch
-before it is merged, add `"ref": "<branch>"` next to `"repo"`.
+On a computer the hooks do nothing (Agent Relay Desktop handles delivery
+there); the plugin adds the skill and the hosted MCP tools.
 
 ### Options
 
-`/plugin configure agent-relay-sessions@agent-relay` sets:
+`/plugin configure agent-relay-sessions@<marketplace>` (`claudeai-organization-library` or `agent-relay`, wherever you installed it from) sets:
 
 | Option | Default | Effect |
 |--------|---------|--------|
@@ -87,9 +90,10 @@ before it is merged, add `"ref": "<branch>"` next to `"repo"`.
    own credential store.
 4. **Start a session.** On a new container the session's start context
    shows a code; open <https://agentrelay.com/cloud/device> and approve it.
-   The session registers with your next message (or the agent finishes it
-   itself), and the agent learns its relay identity, for example
-   `claude-web-01d7pth7qd`. Message it like any other agent.
+   The hook then finishes setup on its own and the session registers with
+   your next message; nobody needs to check or poll. The agent learns its
+   relay identity, for example `claude-web-01d7pth7qd`. Message it like any
+   other agent.
 
 The hook does nothing outside claude.ai/code (`CLAUDE_CODE_REMOTE` is not
 `true`), so the plugin is safe to enable on a computer too.
@@ -150,6 +154,15 @@ See [Privacy](https://agentrelay.com/privacy).
    running) a `--register --session <id> --wait 120` command for the agent to
    run once from its own shell.
 
+After the device approval, the worker waits (up to 60 seconds) until the core
+reports the account signed in, `account.phase` past `preparing_local_sessions` and `auth_health` `ready`
+step, then marks the container ready. Meanwhile the next prompt gets one line,
+"sign-in approved, finishing setup", and the first hook after that registers
+the session, retrying for a few seconds if the core still refuses. A `Stop`
+hook that runs while setup is finishing waits for it (its timeout is 90
+seconds), so the session is registered before it goes idle. Every retry fits
+inside its hook's timeout.
+
 `UserPromptSubmit` and `Stop` run the same entrypoint with `--ensure`: a quick
 no-op unless the core is signed in and this session is not registered yet, in
 which case it registers. So a session registers by itself after a device
@@ -203,6 +216,17 @@ There is no environment override for the probe binary or its source.
   container reuses it. Planned, not yet available: an Agent Relay Cloud MCP
   tool that approves the device code with the connector's existing OAuth
   grant, so no manual approval is needed.
+- **Sessions you start yourself.** Plugins installed to your account are
+  synced to sessions you start in the Claude app or on claude.ai/code.
+  Sessions created programmatically (for example `create_session` from
+  another cloud session) did not get account-synced plugins in our tests, so
+  they have neither the hooks nor the skill.
+- **Approving after the session went idle.** Registration has to run inside
+  the Claude session (a hook or the agent's shell). A `Stop` hook that runs
+  while setup is finishing waits for it (up to about a minute), so a session
+  approved during its turn still registers before it goes idle. If the person
+  approves only after the session has gone idle, send it any message: that
+  prompt registers it.
 - Messages reach the session only while its container is running. After a
   reclaimed container starts again, use `check_relay_inbox` for anything sent
   in between.

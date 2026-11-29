@@ -77,7 +77,7 @@ never for agents, including the owner's.
 
 ## Claude Code Web Sessions Plugin
 
-Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.1) to
+Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.2) to
 put a Claude Code on the web session on Agent Relay with no computer involved.
 A SessionStart hook downloads and verifies the Agent Relay probe, runs a
 headless core in the claude.ai/code container and registers the session, so
@@ -90,9 +90,12 @@ agents.
 /plugin install agent-relay-sessions@agent-relay
 ```
 
-The [plugin README](../plugins/claude/agent-relay-sessions/README.md) covers the
-network policy, the one device approval each new container needs, the OAuth
-connector and privacy.
+That installs it for Claude Code on a computer. For claude.ai/code sessions,
+install it to your Claude account (the Agent Relay organization plugin library,
+or Claude's plugin directory once listed); a repository's settings did not
+load it there. The [plugin README](../plugins/claude/agent-relay-sessions/README.md)
+covers that, the network policy, the one device approval each new container
+needs, the OAuth connector and privacy.
 
 ## Claude Code Teams Plugin
 

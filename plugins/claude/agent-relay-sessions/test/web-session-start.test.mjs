@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -108,6 +108,17 @@ async function settle(s, input) {
   return status(s, "--session", id);
 }
 
+function ensureAsync(s, event, extraEnv = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [HARNESS, "--ensure"], { env: { ...s.env, ...extraEnv } });
+    let buf = "";
+    child.stdout.on("data", (c) => (buf += c));
+    child.on("error", reject);
+    child.on("close", () => resolve(ctx(buf)));
+    child.stdin.end(JSON.stringify({ session_id: SESSION, hook_event_name: event }));
+  });
+}
+
 async function waitFor(fn, ms = 15000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -124,11 +135,20 @@ test("helpers", () => {
   assert.equal(archName("arm64"), "arm64");
   assert.equal(archName("ia32"), null);
   assert.deepEqual(coreEnv({ SSL_CERT_FILE: "a", SSL_CERT_DIR: "b", KEEP: "c" }), { KEEP: "c" });
-  assert.deepEqual(readStatus({ data: { account: { state: "signed_in" }, workspace: { verification: "verified" } } }), {
+  // The shape a ready core returned in claude.ai/code.
+  const real = { result: { account: { state: "signed_in", phase: null, progress: null, action: null, error: null, auth_health: "ready" }, workspace: { state: "found", verification: "verified" } } };
+  assert.deepEqual(readStatus(real), {
     signedIn: true,
     accountState: "signed_in",
     verification: "verified",
+    phase: null,
+    authHealth: "ready",
+    ready: true,
   });
+  const prep = { result: { account: { state: "signed_in", phase: "preparing_local_sessions", auth_health: null } } };
+  assert.equal(readStatus(prep).ready, false);
+  assert.equal(readStatus({ result: { account: { state: "signed_in", phase: null, auth_health: "refreshing" } } }).ready, false);
+  assert.equal(readStatus({ data: { account: { state: "signed_in" } } }).ready, true, "older cores without the fields");
   assert.equal(pushEnabled({}), true);
   assert.equal(pushEnabled({ CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "true" }), true);
   assert.equal(pushEnabled({ CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "false" }), false);
@@ -445,4 +465,65 @@ test("turning push_delivery off never signals a process that only reuses the cor
       process.kill(pid, "SIGKILL");
     } catch {}
   }
+});
+
+test("after approval the worker waits out preparing_local_sessions; the next prompt registers without polling", async () => {
+  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "2000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  fs.writeFileSync(path.join(s.fake, "preparing"), "1");
+  assert.match(runHook(s), /approve code ABCD-EFGH/);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+  assert.ok(await waitFor(() => container(s)?.phase === "finishing"));
+  // While the core prepares, one prompt gets a one-line note, then silence.
+  assert.match(ensure(s, "UserPromptSubmit"), /approved, finishing setup/);
+  assert.equal(ensure(s, "UserPromptSubmit"), "");
+  assert.equal(calls(s.fake).filter((c) => c.args[0] === "register").length, 0, "no register while preparing");
+  fs.rmSync(path.join(s.fake, "preparing"));
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  assert.match(ensure(s, "UserPromptSubmit"), /registered as @claude-web-01d7pth7qd/);
+  assert.equal(calls(s.fake).filter((c) => c.args[0] === "register").length, 1, "registered on the first try");
+});
+
+test("a register refused just after sign-in is retried within the same hook", async () => {
+  const s = sandbox({ AGENT_RELAY_WEB_CORE_SETTLE_MS: "0" });
+  fs.writeFileSync(path.join(s.fake, "preparing"), "1");
+  runHook(s);
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  assert.notEqual(session(s)?.phase, "registered");
+  setTimeout(() => fs.rmSync(path.join(s.fake, "preparing"), { force: true }), 2000);
+  const out = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [HARNESS, "--ensure"], { env: s.env });
+    let buf = "";
+    child.stdout.on("data", (c) => (buf += c));
+    child.on("error", reject);
+    child.on("close", () => resolve(buf));
+    child.stdin.end(JSON.stringify({ session_id: SESSION, hook_event_name: "UserPromptSubmit" }));
+  });
+  assert.match(ctx(out), /registered as @claude-web-01d7pth7qd/);
+  assert.ok(calls(s.fake).filter((c) => c.args[0] === "register").length >= 2, "retried");
+});
+
+test("a Stop hook during finishing waits for the core and registers, so an idle session still gets pushes", async () => {
+  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "2000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  fs.writeFileSync(path.join(s.fake, "preparing"), "1");
+  runHook(s);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+  assert.ok(await waitFor(() => container(s)?.phase === "finishing"));
+  setTimeout(() => fs.rmSync(path.join(s.fake, "preparing"), { force: true }), 2000);
+  const t0 = Date.now();
+  assert.equal(await ensureAsync(s, "Stop"), "", "Stop prints nothing");
+  assert.equal(session(s)?.phase, "registered", "registered before the turn ended");
+  assert.ok(Date.now() - t0 < 15000);
+});
+
+test("register retries stay inside the hook's budget even when the core hangs", async () => {
+  const s = sandbox();
+  runHook(s, { session_id: "warmup", hook_event_name: "SessionStart" });
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  const t0 = Date.now();
+  await ensureAsync(s, "UserPromptSubmit", { FAKE_REGISTER_HANG_MS: "10000", AGENT_RELAY_WEB_ENSURE_PROMPT_MS: "3000" });
+  const took = Date.now() - t0;
+  assert.ok(took < 6000, `ensure returned after ${took}ms`);
+  assert.notEqual(session(s)?.phase, "registered");
 });

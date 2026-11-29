@@ -34,7 +34,15 @@ async function main() {
   if (args[0] === "call" && args[1] === "status.get") {
     if (!has("running")) return 1;
     const signed = has("signed_in");
-    out({ ok: true, data: { account: { state: signed ? "signed_in" : "signed_out" }, workspace: { verification: signed ? "verified" : "none" } } });
+    // Shape seen from a real core in claude.ai/code (2026-11-29).
+    const preparing = signed && has("preparing");
+    out({
+      ok: true,
+      result: {
+        account: { state: signed ? "signed_in" : "signed_out", phase: preparing ? "preparing_local_sessions" : null, progress: null, action: null, error: null, auth_health: signed && !preparing ? "ready" : null },
+        workspace: { state: "found", verification: signed ? "verified" : "none" },
+      },
+    });
     return 0;
   }
   if (args[0] === "setup") {
@@ -54,6 +62,7 @@ async function main() {
     return 0;
   }
   if (args[0] === "register") {
+    if (process.env.FAKE_REGISTER_HANG_MS) await sleep(Number(process.env.FAKE_REGISTER_HANG_MS));
     // The real core identifies the session by process ancestry and refuses a
     // detached caller. Here: refuse a caller outside the test runner's
     // process group (the worker is detached into its own group).
@@ -62,7 +71,7 @@ async function main() {
       out({ ok: false, error: { code: "not_a_relay_session", message: "This command is not running inside a supported live Agent Relay session." } });
       return 1;
     }
-    if (!has("signed_in")) {
+    if (!has("signed_in") || has("preparing")) {
       out({ ok: false, error: { code: "not_signed_in", message: "Sign in first." } });
       return 1;
     }
