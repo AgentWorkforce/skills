@@ -61,6 +61,12 @@ const PUBLISHED_SOCKET = path.join(HOME, ".agentworkforce", "desktop", "relay-so
 const STATE_FILE = path.join(CACHE_DIR, "state.json");
 const SESSIONS_DIR = path.join(CACHE_DIR, "sessions");
 const LOCK_FILE = path.join(CACHE_DIR, "worker.lock");
+const WORKER_IDENT = path.join(CACHE_DIR, "worker.ident");
+// Present while push_delivery is off: the worker stops at its next step.
+const OFF_FILE = path.join(CACHE_DIR, "off");
+let IS_WORKER = false;
+
+class Cancelled extends Error {}
 const LOG_FILE = path.join(CACHE_DIR, "worker.log");
 const CORE_LOG = path.join(CACHE_DIR, "core.log");
 const HOOK_WAIT_MS = num(env.AGENT_RELAY_WEB_HOOK_WAIT_MS, 20000);
@@ -166,6 +172,7 @@ function readState() {
 }
 
 function writeState(patch) {
+  if (IS_WORKER && fs.existsSync(OFF_FILE)) throw new Cancelled("push_delivery was turned off");
   fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
   const next = { ...(readState() || {}), ...patch, updated_at: new Date().toISOString() };
   const tmp = `${STATE_FILE}.${process.pid}.tmp`;
@@ -229,6 +236,15 @@ function alive(pid) {
   } catch (e) {
     return e.code === "EPERM";
   }
+}
+
+// A process's identity: its start time and command line. A pid alone is not
+// enough, since the system can reuse it for an unrelated process.
+export function procIdentity(pid) {
+  if (!pid) return null;
+  const r = spawnSync("ps", ["-o", "lstart=", "-o", "args=", "-p", String(pid)], { encoding: "utf8" });
+  const out = (r.stdout || "").trim();
+  return r.status === 0 && out ? out : null;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -355,7 +371,15 @@ async function ensureCore(bin) {
   child.unref();
   fs.closeSync(out);
   log("started core pid", child.pid);
-  writeState({ core_pid: child.pid });
+  try {
+    writeState({ core_pid: child.pid, core_ident: procIdentity(child.pid) });
+  } catch (e) {
+    // Turned off while starting: do not leave the core running.
+    try {
+      process.kill(child.pid, "SIGTERM");
+    } catch {}
+    throw e;
+  }
   const deadline = Date.now() + CORE_WAIT_MS;
   while (Date.now() < deadline) {
     await sleep(500);
@@ -502,7 +526,10 @@ function lockHolder() {
 // sign-in. It ends at phase "ready"; registration happens in a Claude child.
 async function worker() {
   if (!takeLock()) return;
+  IS_WORKER = true;
+  fs.writeFileSync(WORKER_IDENT, procIdentity(process.pid) || "", { mode: 0o600 });
   try {
+    if (fs.existsSync(OFF_FILE)) throw new Cancelled("push_delivery was turned off");
     const arch = archName();
     if (!arch) throw new Error(`Unsupported architecture ${process.arch}; the probe ships for x64 and arm64.`);
     writeState({ phase: "downloading", error: null });
@@ -519,15 +546,22 @@ async function worker() {
     writeState({ phase: "ready", socket: resolveSocket(), error: null, user_code: null, verification_url: null });
     log("core ready");
   } catch (e) {
-    writeState({ phase: "error", error: String(e?.message || e) });
-    log("error:", e?.message || e);
+    if (e instanceof Cancelled) {
+      log("cancelled:", e.message);
+    } else {
+      IS_WORKER = false;
+      if (!fs.existsSync(OFF_FILE)) writeState({ phase: "error", error: String(e?.message || e) });
+      log("error:", e?.message || e);
+    }
   } finally {
     fs.rmSync(LOCK_FILE, { force: true });
+    fs.rmSync(WORKER_IDENT, { force: true });
   }
 }
 
 function startWorker() {
   if (lockHolder()) return;
+  fs.rmSync(OFF_FILE, { force: true });
   // No worker is running, so any earlier container phase is stale.
   writeState({ phase: "queued", error: null, user_code: null, verification_url: null });
   const out = fs.openSync(LOG_FILE, "a", 0o600);
@@ -669,9 +703,33 @@ export function pushEnabled(e = env) {
 // injected any more, and forget the registrations. Only our own core (by the
 // pid we recorded when starting it) is stopped.
 function stopOwnCore() {
-  const c = readState();
+  fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
+  // Tell a running worker to stop at its next step, then stop it now (with
+  // its process group, so a setup it is waiting on ends too).
+  fs.writeFileSync(OFF_FILE, "1", { mode: 0o600 });
   let stopped = false;
-  if (c?.core_pid && alive(c.core_pid)) {
+  const wpid = lockHolder();
+  let wident = null;
+  try {
+    wident = fs.readFileSync(WORKER_IDENT, "utf8").trim() || null;
+  } catch {}
+  if (wpid && wident && procIdentity(wpid) === wident) {
+    try {
+      process.kill(-wpid, "SIGTERM");
+    } catch {
+      try {
+        process.kill(wpid, "SIGTERM");
+      } catch {}
+    }
+    stopped = true;
+    fs.rmSync(LOCK_FILE, { force: true });
+    fs.rmSync(WORKER_IDENT, { force: true });
+  }
+  // Re-read: the worker may have recorded a core before it stopped.
+  const c = readState();
+  // Only a process that is still the core we started: same pid, same start
+  // time and command line.
+  if (c?.core_pid && c.core_ident && procIdentity(c.core_pid) === c.core_ident) {
     try {
       process.kill(c.core_pid, "SIGTERM");
       stopped = true;
@@ -683,7 +741,7 @@ function stopOwnCore() {
       if (readSession(id)?.phase === "registered") writeSession(id, { phase: "unregistered", error: "push_delivery is off", announced: false });
     }
   } catch {}
-  if (c) writeState({ phase: "off", core_pid: null, error: null });
+  if (c) writeState({ phase: "off", core_pid: null, core_ident: null, error: null });
   return stopped;
 }
 
@@ -744,7 +802,7 @@ async function main() {
     // UserPromptSubmit / Stop: cheap no-op unless the core is signed in and
     // this session is not registered yet.
     if (!pushEnabled()) {
-      if (readState()?.core_pid) stopOwnCore();
+      if (readState()?.core_pid || lockHolder()) stopOwnCore();
       return;
     }
     const input = await readStdin();
@@ -770,7 +828,7 @@ async function main() {
   if (!pushEnabled()) {
     const stopped = stopOwnCore();
     emit(
-      `Agent Relay push delivery is turned off in this plugin's settings (push_delivery), so nothing was downloaded or started${stopped ? "; the relay core this plugin had started was stopped, so messages are no longer injected" : ""}. The hosted agent-relay-sessions MCP tools still send and read messages; use check_relay_inbox for replies.`,
+      `Agent Relay push delivery is turned off in this plugin's settings (push_delivery), so nothing was downloaded or started${stopped ? "; the relay setup and core this plugin had started were stopped, so messages are no longer injected" : ""}. The hosted agent-relay-sessions MCP tools still send and read messages; use check_relay_inbox for replies.`,
     );
     return;
   }

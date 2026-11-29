@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  procIdentity,
   PROBE_SHA256,
   PROBE_VERSION,
   agentName,
@@ -404,10 +405,44 @@ test("turning push_delivery off stops the core this plugin started", async () =>
   assert.ok(pid, "the core pid is recorded");
   s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY = "false";
   const out = runHook(s);
-  assert.match(out, /turned off .*the relay core this plugin had started was stopped/);
+  assert.match(out, /turned off .*the relay setup and core this plugin had started were stopped/);
   assert.ok(await waitFor(() => !fs.existsSync(path.join(s.fake, "running"))), "core is down");
   assert.equal(session(s)?.phase, "unregistered");
   assert.equal(container(s)?.phase, "off");
   assert.match(node(s, [HARNESS, "--register", "--session", SESSION]), /turned off/);
   assert.equal(calls(s.fake).filter((c) => c.args[0] === "register").length, 1, "no new registration while off");
+});
+
+test("turning push_delivery off during setup cancels the worker and its core", async () => {
+  const s = sandbox({ FAKE_SERVE_STAY: "1", FAKE_SERVE_DELAY_MS: "3000", AGENT_RELAY_WEB_HOOK_WAIT_MS: "300" });
+  assert.match(runHook(s), /setup is still running/);
+  assert.ok(await waitFor(() => container(s)?.core_pid), "worker started a core");
+  const wpid = Number(fs.readFileSync(cache(s, "worker.lock"), "utf8"));
+  const cpid = container(s).core_pid;
+  s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY = "false";
+  assert.match(runHook(s), /were stopped/);
+  assert.ok(await waitFor(() => !procIdentity(wpid) && !procIdentity(cpid)), "worker and core are gone");
+  await new Promise((r) => setTimeout(r, 3500));
+  assert.equal(fs.existsSync(path.join(s.fake, "running")), false, "the core never came up");
+  assert.equal(container(s)?.phase, "off", "nothing overwrote the off state");
+  assert.equal(calls(s.fake).filter((c) => c.args[0] === "setup").length, 0, "no sign-in after off");
+});
+
+test("turning push_delivery off never signals a process that only reuses the core's pid", async () => {
+  const s = sandbox();
+  const other = spawnSync("sh", ["-c", "sleep 30 >/dev/null 2>&1 & echo $!"], { encoding: "utf8" });
+  const pid = Number(other.stdout.trim());
+  try {
+    fs.mkdirSync(cache(s), { recursive: true });
+    fs.writeFileSync(cache(s, "state.json"), JSON.stringify({ phase: "ready", core_pid: pid, core_ident: "Mon Jan  1 00:00:00 2024 agent-relay-probe serve --headless" }));
+    s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY = "false";
+    const out = runHook(s);
+    assert.match(out, /turned off/);
+    assert.doesNotMatch(out, /were stopped/);
+    assert.ok(procIdentity(pid), "the unrelated process is still running");
+  } finally {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  }
 });
