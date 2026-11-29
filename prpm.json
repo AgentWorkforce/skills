@@ -837,7 +837,7 @@
     },
     {
       "name": "agent-relay-chatgpt",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "description": "Connect or name a ChatGPT chat on Agent Relay, handle messages, launch agents on request, and read shared sessions.",
       "format": "claude",
       "subtype": "skill",

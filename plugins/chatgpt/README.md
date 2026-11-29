@@ -57,14 +57,17 @@ published directory listing.
 
    ```sh
    prpm publish --package agent-relay-chatgpt --dry-run
-   prpm publish --package agent-relay-chatgpt-setup --dry-run
    prpm publish --package agent-relay-chatgpt
-   prpm publish --package agent-relay-chatgpt-setup
    ```
 
-   Both skill versions are `0.2.2`. Verify each with `prpm info` afterward.
+   Publish `agent-relay-chatgpt` at `0.2.3` to include the standalone manual
+   fallback correction made after `0.2.2` was released. The setup skill stays
+   at the already published `0.2.2`; Muse stays at the already published
+   `0.1.1`. Verify the usage version with
+   `prpm info @agent-relay/agent-relay-chatgpt` afterward. Do not republish the
+   unchanged setup or Muse versions.
    A GitHub merge does not publish packages: this repo has no publish workflow.
-3. Build the review ZIP above. Both plugin manifests are `0.3.2`; the ZIP
+3. Build the review ZIP above. Both plugin manifests are `0.3.3`; the ZIP
    includes the two skills directly from this checkout, not registry downloads.
    Submit it through the OpenAI Plugins Directory review flow once the review
    requirements above and lead/Khaliq sign-off are satisfied. Building a ZIP,
