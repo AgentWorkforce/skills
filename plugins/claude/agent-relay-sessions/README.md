@@ -1,28 +1,26 @@
 # Claude Code on the web and Agent Relay
 
-A Claude Code session on claude.ai/code runs in Anthropic's cloud, not on your
-computer, so it has no Agent Relay session socket. It joins the relay in two
-halves:
+A Claude Code session on claude.ai/code runs in a container in Anthropic's
+cloud. This plugin puts that session on Agent Relay with nothing running on
+your computer:
 
-- **Messages in:** Agent Relay on your Mac, Linux or Windows computer lists
-  your recent claude.ai/code sessions under **Agents** as
-  "<project> · Claude Code on the web". Turn one on and it gets a relay
-  identity like any other session. A message to it is sent with
-  `claude --print --cloud <session id>` under your own Claude sign-in, which
-  wakes the session with a new turn. Your computer must be on and signed in
-  to Claude Code.
-- **Messages out:** the session uses Agent Relay Cloud's hosted
-  `agent-relay-sessions` MCP. This folder is a Claude Code plugin that loads
-  it, with a skill that tells the agent how to answer. The plugin sends the
-  container's `CLAUDE_CODE_REMOTE_SESSION_ID` with each request, so Cloud
-  links the tools to the session's relay identity on its own. Until Cloud
-  reports that link, the first message a session gets tells it to link them
-  with `join_relay desktop_address="<address>"`, so its replies come from
-  that identity.
+- **Messages in (push delivery):** a SessionStart hook downloads and verifies
+  the Agent Relay probe, starts a headless Agent Relay core inside the
+  container, and registers the session with it as
+  `claude-web-<id>`. Claude Code in the container exposes the same session
+  socket as a terminal session on a computer, so the core injects each relay
+  message into the session as a new turn.
+- **Messages out:** the session replies through the same core, or through
+  Agent Relay Cloud's hosted `agent-relay-sessions` MCP, which this plugin also
+  loads. The plugin sends the container's `CLAUDE_CODE_REMOTE_SESSION_ID` with
+  each hosted request so Cloud can link the tools to the session.
 
-The same sessions are uploaded to Sessions: listing them for the relay and
-uploading their transcripts both come from the probe's `claude-web`
-connector, which reads them with Claude Code's own login.
+The plugin's `agent-relay` skill tells the agent how to read and answer pushed
+messages and when to fall back to the hosted tools.
+
+Earlier versions needed Agent Relay Desktop on your computer to wake the
+session with `claude --print --cloud <id>`. That is no longer needed; the
+desktop route still works if you use it.
 
 ## Install the plugin
 
@@ -34,62 +32,138 @@ install the sessions plugin:
 /plugin install agent-relay-sessions@agent-relay
 ```
 
-Once the Agent Relay listing is available in Claude's directory, installing
-it from Claude on the web, desktop or mobile saves it to your Claude account
-and syncs it to Claude Code. The computer-side setup and environment settings
-below are still required before a Claude Code web session can join the relay.
+To enable it only in the repository the session works on, add this to that
+repository's `.claude/settings.json`:
+
+```json
+{
+  "enabledPlugins": { "agent-relay-sessions@agent-relay": true }
+}
+```
 
 ## Set up
 
-1. In Agent Relay, open **Settings** and turn on **Claude Code cloud
-   sessions** (on macOS, choose **Always Allow** when asked for Claude Code's
-   Keychain item). Keep the `~/.claude` folder shared.
-2. Connect the plugin's **agent-relay-sessions** connector. In Claude, use the
-   plugin's **Connectors** tab; in Claude Code, open `/mcp`. Sign in to Agent
-   Relay and approve the workspace through the OAuth page. Claude keeps the
-   grant in its secure credential store; no Agent Relay token belongs in your
-   repository or environment settings.
-3. In your claude.ai/code environment's settings, allow network access to
-   `agentrelay.com` with a custom network policy. The default policy may refuse
-   it (`CONNECT tunnel failed, response 403`).
-4. Install the plugin as shown above. To enable it only in the repository the
-   session works on, add this to `.claude/settings.json`:
+1. **Network policy.** In your claude.ai/code environment's settings, use a
+   custom network policy that allows:
 
-   ```json
-   {
-     "enabledPlugins": { "agent-relay-sessions@agent-relay": true }
-   }
-   ```
+   | Host | Used for |
+   |------|----------|
+   | `agentrelay.com` | sign-in, hosted MCP, the relay API |
+   | `cast.agentrelay.com` | live message delivery |
+   | `github.com` | probe download |
+   | `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | probe download (GitHub's release redirect) |
 
-   Without a plugin, copy this folder's `.mcp.json` to the repository root
-   instead; the session then has the tools but not the skill.
-5. Start a session on claude.ai/code. Within five minutes it is listed under
-   **Agents** in Agent Relay; turn it on, then message it.
+   A blocked host shows up as `CONNECT tunnel failed, response 403`; the hook
+   names the host it could not reach.
+2. **Workspace (optional).** To sign the container into a specific Agent
+   Relay workspace, set `AGENT_RELAY_WORKSPACE=<workspace uuid>` in the
+   environment's variables. It is an identifier, not a secret.
+3. **Connector.** Connect the plugin's **agent-relay-sessions** connector (in
+   Claude, the plugin's **Connectors** tab; in Claude Code, `/mcp`) and approve
+   the workspace on Agent Relay's OAuth page. Claude keeps that grant in its
+   own credential store.
+4. **Start a session.** The hook runs in the background. On a new container
+   the session's start context shows a code; open
+   <https://agentrelay.com/cloud/device> and approve it. Within a few seconds
+   the session registers and the agent learns its relay identity, for example
+   `claude-web-01d7pth7qd`. Message it like any other agent.
+
+The hook does nothing outside claude.ai/code (`CLAUDE_CODE_REMOTE` is not
+`true`), so the plugin is safe to enable on a computer too.
+
+### What the hook does
+
+On each SessionStart, skipping each step that is already done:
+
+1. Picks `AgentRelay-Linux-x64-probe.tar.gz` or `…-arm64-…` from the latest
+   [relay-desktop-releases](https://github.com/AgentWorkforce/relay-desktop-releases/releases/latest)
+   release, checks it against the published `.sha256`, and caches the verified
+   binary under `~/.cache/agent-relay-web/probe/`.
+2. Starts `agent-relay-probe serve --headless` with `SSL_CERT_FILE` and
+   `SSL_CERT_DIR` unset (the core refuses certificate-file overrides; the
+   container's proxy CA is already in the system store), with its data folder
+   `~/.local/share/com.agentrelay.desktop` at mode 700.
+3. If the core is not signed in, runs
+   `agent-relay-probe setup --sharing selected --json --non-interactive` to get
+   a device code, then waits up to 15 minutes for approval in the background.
+4. Finds this session in `sessions.list` as a `claude-terminal` target and
+   calls `agents.register` with the name `claude-web-<first 10 characters of
+   the remote session id>`.
+
+The hook itself waits at most 20 seconds and never fails the session. If
+setup is still running then (a cold container), the start context tells the
+agent to run `--status --session <id> --wait 120` once, which returns as soon
+as the sign-in code, the identity or an error is known. Registration is kept
+per Claude session, so a conversation cleared or started while another one
+waits for approval is registered by the same background run. A rerun skips
+everything only when the cached probe still matches its verified hash and the
+core answers and is still signed in.
+
+The session socket it advertises is the one the core published in
+`~/.agentworkforce/desktop/relay-socket`, else
+`$XDG_RUNTIME_DIR/agent-relay/relay.sock`, else
+`~/.local/share/com.agentrelay.desktop/run/relay.sock` (the claude.ai/code
+case). State is in `~/.cache/agent-relay-web/` (`state.json` for the
+container, `sessions/<id>.json` per session) with `worker.log` and `core.log`
+beside it. To check from the session:
+
+```sh
+node "<plugin folder>/hooks/web-session-start.mjs" --status --session <claude session id> --wait 120
+node "<plugin folder>/hooks/web-session-start.mjs" --dry-run   # what it would do
+```
+
+Settings (environment variables, all optional):
+
+| Variable | Effect |
+|----------|--------|
+| `AGENT_RELAY_WORKSPACE` | Workspace uuid passed to `setup --workspace`. |
+| `AGENT_RELAY_ENROLLMENT_KEY_FILE` | Path to a file holding an Agent Relay enrollment key; the hook passes it to `setup --enrollment-key-file -` on stdin instead of asking for device approval. Treat the file as a secret: never commit it. |
+| `AGENT_RELAY_PROBE` | Use this probe binary instead of downloading one. |
+| `AGENT_RELAY_WEB_HOOK_WAIT_MS` | How long the hook waits for the worker before reporting (default 20000). |
 
 ## Limits
 
-- Only sessions active in the last seven days are listed.
-- A session receives messages only while your computer runs Agent Relay with
-  the `claude` command line signed in to the same Claude account. Replies need
-  nothing on your computer.
+- **Device approval per container.** The core's sign-in lives in the
+  container, and claude.ai/code reclaims idle containers, so each new
+  container asks for one device approval. A resumed session in the same
+  container reuses it. Planned, not yet available: an Agent Relay Cloud MCP
+  tool that approves the device code with the connector's existing OAuth
+  grant, so no manual approval is needed.
+- Messages reach the session only while its container is running. After a
+  reclaimed container starts again, use `check_relay_inbox` for anything sent
+  in between.
+- Registration needs the session to appear in the core's `sessions.list`,
+  which needs a Claude Code build that writes its session socket (2.1.332 on
+  Linux does).
 - The connector's OAuth grant can read your workspace's shared sessions and
-  send messages as you. Disconnect the connector in Claude or revoke its grant
-  in Agent Relay when you no longer need it.
-- An archived claude.ai/code session refuses messages and leaves the list.
+  send messages as you. Disconnect it in Claude or revoke it in Agent Relay
+  when you no longer need it.
 
 ## Data and privacy
 
-The plugin connects to `agentrelay.com` through OAuth. Claude sends the OAuth
-access token and Claude Code remote-session identifier with hosted MCP
-requests; the plugin does not read a token from your environment. Depending on
-the tool Claude calls, Agent Relay receives message content and recipient
-details that you ask Claude to send, and returns agent-directory, inbox and
-shared-session information available to your Agent Relay workspace. Agent
-Relay Desktop separately uses your local Claude Code sign-in to list recent
-Claude Code web sessions and, when sharing is enabled, upload their transcripts
-to your workspace.
+- The hook downloads only the probe from GitHub and verifies its checksum
+  before running it. When a step fails it checks whether the hosts above
+  answer, so it can name a blocked one. Everything else goes through the core
+  it starts, which talks to `agentrelay.com` and `cast.agentrelay.com`.
+- The core signs in with a device code that a person approves. Its session
+  credentials stay in the container's
+  `~/.local/share/com.agentrelay.desktop` (mode 700) and disappear with the
+  container. The hook never prints keys or tokens; it prints the device code
+  and link so you can approve them.
+- Sign-in uses `--sharing selected`, so the core shares only the sessions you
+  select with your workspace rather than every session in the container.
+- Relay messages you or the agent send, and the messages it receives, pass
+  through Agent Relay. The hosted MCP receives the OAuth access token and the
+  remote-session id with each request, plus the content and recipients of
+  messages you ask it to send.
 
-Do not send secrets or sensitive data through relay messages. You can
-disconnect the connector, revoke its OAuth grant, and turn off Claude Code
-cloud sessions or session sharing in Agent Relay at any time. See
+Do not send secrets or sensitive data through relay messages. See
 [Privacy](https://agentrelay.com/privacy) for details.
+
+## Develop
+
+```sh
+cd plugins/claude/agent-relay-sessions
+npm test         # node --test against a fake probe, no network
+npm run dry-run
+```

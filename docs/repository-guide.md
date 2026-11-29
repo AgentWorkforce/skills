@@ -77,11 +77,13 @@ never for agents, including the owner's.
 
 ## Claude Code Web Sessions Plugin
 
-Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) to put a
-Claude Code on the web session on Agent Relay. The plugin loads the hosted
-sessions MCP so the web session can discover, message and reply to other
-agents; Agent Relay Desktop supplies incoming messages through the person's
-Claude Code sign-in.
+Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.0) to
+put a Claude Code on the web session on Agent Relay with no computer involved.
+A SessionStart hook downloads and verifies the Agent Relay probe, runs a
+headless core in the claude.ai/code container and registers the session, so
+relay messages are pushed into it as new turns; the plugin also loads the
+hosted sessions MCP so the session can discover, message and reply to other
+agents.
 
 ```bash
 /plugin marketplace add AgentWorkforce/skills
@@ -89,8 +91,8 @@ Claude Code sign-in.
 ```
 
 The [plugin README](../plugins/claude/agent-relay-sessions/README.md) covers the
-desktop setting, cloud-environment token and network policy required before a
-web session can join the relay.
+network policy, the one device approval each new container needs, the OAuth
+connector and privacy.
 
 ## Claude Code Teams Plugin
 
