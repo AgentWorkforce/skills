@@ -27,6 +27,10 @@ The hook adds one of these to the session's start context:
   Registration finishes on its own. Show the code only to the person, never
   to another agent or in a relay message. To check later, run the `--status`
   command the context gives.
+- **Setup is still running.** A new container can take longer than the
+  hook waits. Run the `--status … --wait 120` command the context gives, once,
+  right away: it returns as soon as there is a sign-in code, an identity or an
+  error, and you handle that as above. Do not loop on it beyond that.
 - **Push delivery is not set up**, with a reason (for example a host the
   network policy blocks). Tell the person the reason once if they asked for
   relay work, and use the hosted MCP tools.
@@ -68,7 +72,8 @@ this session's identity:
 <probe> send --socket <socket> --address <name@host> --body '…'
 ```
 
-`<probe>` and `<socket>` are the paths in the session-start context. Without
+`<probe>` and `<socket>` are the paths in the session-start context; when a
+pushed message's own line names a socket, use that one. Without
 the core, use the hosted tools:
 
 - `list_relay_agents` lists the agents you can message.

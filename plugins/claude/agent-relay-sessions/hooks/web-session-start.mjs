@@ -37,7 +37,11 @@ export const RELEASE_BASE =
 const CACHE_DIR = env.AGENT_RELAY_WEB_CACHE || path.join(env.XDG_CACHE_HOME || path.join(HOME, ".cache"), "agent-relay-web");
 const DATA_DIR = path.join(env.XDG_DATA_HOME || path.join(HOME, ".local", "share"), "com.agentrelay.desktop");
 export const SOCKET = path.join(DATA_DIR, "run", "relay.sock");
+// The Linux probe records the session socket it chose here.
+const PUBLISHED_SOCKET = path.join(HOME, ".agentworkforce", "desktop", "relay-socket");
 const STATE_FILE = path.join(CACHE_DIR, "state.json");
+const SESSIONS_DIR = path.join(CACHE_DIR, "sessions");
+const PENDING_DIR = path.join(CACHE_DIR, "pending");
 const LOCK_FILE = path.join(CACHE_DIR, "worker.lock");
 const LOG_FILE = path.join(CACHE_DIR, "worker.log");
 const CORE_LOG = path.join(CACHE_DIR, "core.log");
@@ -48,7 +52,6 @@ const APPROVAL_TIMEOUT_S = num(env.AGENT_RELAY_WEB_APPROVAL_TIMEOUT_S, 900);
 // Hosts the container's network policy must allow, in the order they are used.
 export const DOWNLOAD_HOSTS = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
 export const RELAY_HOSTS = ["agentrelay.com", "cast.agentrelay.com"];
-const TERMINAL = new Set(["registered", "approval_required", "error"]);
 
 function num(v, d) {
   const n = Number(v);
@@ -166,6 +169,61 @@ function writeState(patch) {
   fs.writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
   fs.renameSync(tmp, STATE_FILE);
   return next;
+}
+
+// Registration is per Claude session (a cleared conversation is a new one);
+// the probe, core and sign-in are per container.
+export function sessionKey(id) {
+  return id ? String(id).replace(/[^A-Za-z0-9._-]/g, "_") : "_default";
+}
+
+function readSession(id) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(SESSIONS_DIR, `${sessionKey(id)}.json`), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(id, value) {
+  fs.mkdirSync(SESSIONS_DIR, { recursive: true, mode: 0o700 });
+  const file = path.join(SESSIONS_DIR, `${sessionKey(id)}.json`);
+  const tmp = `${file}.${process.pid}.tmp`;
+  // Merge, so a re-queued session keeps the name and address it had.
+  const next = { ...(readSession(id) || {}), error: null, ...value, session_id: id || null, updated_at: new Date().toISOString() };
+  fs.writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+function addPending(id) {
+  fs.mkdirSync(PENDING_DIR, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(PENDING_DIR, sessionKey(id)), id || "", { mode: 0o600 });
+}
+
+function pendingIds() {
+  try {
+    return fs.readdirSync(PENDING_DIR).map((f) => ({ file: path.join(PENDING_DIR, f), id: fs.readFileSync(path.join(PENDING_DIR, f), "utf8") || null }));
+  } catch {
+    return [];
+  }
+}
+
+// The session socket the running core uses: the one it published, else the
+// XDG runtime location, else the data-folder one (what claude.ai/code uses).
+export function resolveSocket() {
+  const isSock = (p) => {
+    try {
+      return fs.statSync(p).isSocket();
+    } catch {
+      return false;
+    }
+  };
+  let published = null;
+  try {
+    published = fs.readFileSync(PUBLISHED_SOCKET, "utf8").trim() || null;
+  } catch {}
+  const candidates = [published, env.XDG_RUNTIME_DIR && path.join(env.XDG_RUNTIME_DIR, "agent-relay", "relay.sock"), SOCKET].filter(Boolean);
+  return candidates.find(isSock) || published || SOCKET;
 }
 
 function log(...args) {
@@ -420,58 +478,113 @@ async function register(bin, sessionId, name) {
 
 // ---------------------------------------------------------------- worker
 
-async function worker() {
-  const lockFd = (() => {
-    try {
-      return fs.openSync(LOCK_FILE, "wx", 0o600);
-    } catch {
-      return null;
-    }
-  })();
-  if (lockFd == null) {
-    log("another worker holds the lock");
-    return;
-  }
-  fs.writeSync(lockFd, String(process.pid));
-  fs.closeSync(lockFd);
-  const sessionId = env.AGENT_RELAY_WEB_CLAUDE_SESSION || null;
+function takeLock() {
   try {
-    const arch = archName();
-    if (!arch) throw new Error(`Unsupported architecture ${process.arch}; the probe ships for x64 and arm64.`);
-    writeState({ phase: "downloading", error: null, session_id: sessionId });
-    const { bin, cached } = ensureProbe(arch);
-    log(cached ? "probe cached" : "probe downloaded and verified");
-    writeState({ phase: "starting_core", probe: bin });
-    const status = await ensureCore(bin);
-    if (readStatus(status).verification === "unreachable") {
-      const blocked = firstBlockedHost(RELAY_HOSTS);
-      if (blocked) throw new Error(blockedMessage(blocked, "Agent Relay core is up but offline"));
+    const fd = fs.openSync(LOCK_FILE, "wx", 0o600);
+    fs.writeSync(fd, String(process.pid));
+    fs.closeSync(fd);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function lockHolder() {
+  let pid = 0;
+  try {
+    pid = Number(fs.readFileSync(LOCK_FILE, "utf8")) || 0;
+  } catch {}
+  if (pid && !alive(pid)) {
+    fs.rmSync(LOCK_FILE, { force: true });
+    return 0;
+  }
+  return pid;
+}
+
+// Probe, core and sign-in for the container. Returns the probe path.
+async function prepareContainer() {
+  const arch = archName();
+  if (!arch) throw new Error(`Unsupported architecture ${process.arch}; the probe ships for x64 and arm64.`);
+  writeState({ phase: "downloading", error: null });
+  const { bin, cached } = ensureProbe(arch);
+  log(cached ? "probe cached" : "probe downloaded and verified");
+  writeState({ phase: "starting_core", probe: bin });
+  const status = await ensureCore(bin);
+  if (readStatus(status).verification === "unreachable") {
+    const blocked = firstBlockedHost(RELAY_HOSTS);
+    if (blocked) throw new Error(blockedMessage(blocked, "Agent Relay core is up but offline"));
+  }
+  writeState({ phase: "signing_in" });
+  await ensureSignedIn(bin, status);
+  writeState({ phase: "ready", socket: resolveSocket(), error: null });
+  return bin;
+}
+
+async function registerPending(bin) {
+  const name = agentName(env.CLAUDE_CODE_REMOTE_SESSION_ID) || "claude-web";
+  for (let batch = pendingIds(); batch.length; batch = pendingIds()) {
+    for (const { file, id } of batch) {
+      fs.rmSync(file, { force: true });
+      const prev = readSession(id) || {};
+      writeSession(id, { phase: "registering" });
+      try {
+        const reg = await register(bin, id, name);
+        if (!reg.address && prev.name === reg.name) reg.address = prev.address || null;
+        writeSession(id, { phase: "registered", ...reg, socket: resolveSocket() });
+        log("registered", id || "(default)", reg.name, reg.address || "");
+      } catch (e) {
+        writeSession(id, { phase: "error", error: String(e?.message || e) });
+        log("register error:", id, e?.message || e);
+      }
     }
-    writeState({ phase: "signing_in" });
-    await ensureSignedIn(bin, status);
-    const name = agentName(env.CLAUDE_CODE_REMOTE_SESSION_ID) || "claude-web";
-    writeState({ phase: "registering" });
-    const reg = await register(bin, sessionId, name);
-    const prev = readState() || {};
-    if (!reg.address && prev.name === reg.name) reg.address = prev.address || null;
-    writeState({ phase: "registered", ...reg, socket: SOCKET, error: null });
-    log("registered", reg.name, reg.address || "");
-  } catch (e) {
-    writeState({ phase: "error", error: String(e?.message || e) });
-    log("error:", e?.message || e);
-  } finally {
+  }
+}
+
+async function worker() {
+  // Loop so a session queued just as the previous pass ended is not dropped.
+  while (pendingIds().length && takeLock()) {
     try {
-      fs.unlinkSync(LOCK_FILE);
-    } catch {}
+      const bin = await prepareContainer();
+      await registerPending(bin);
+    } catch (e) {
+      writeState({ phase: "error", error: String(e?.message || e) });
+      log("error:", e?.message || e);
+      // The hooks waiting on these sessions read the container error.
+      for (const { file } of pendingIds()) fs.rmSync(file, { force: true });
+    } finally {
+      fs.rmSync(LOCK_FILE, { force: true });
+    }
   }
 }
 
 // ---------------------------------------------------------------- report
 
+// Is this session's registration still live: a verified probe, a core that
+// answers, and an account that is still signed in?
+function healthy(sessionId) {
+  const reg = readSession(sessionId);
+  if (reg?.phase !== "registered") return false;
+  const arch = archName();
+  const bin = env.AGENT_RELAY_PROBE || (arch && cachedProbe(arch));
+  if (!bin) return false;
+  const st = coreStatus(bin);
+  return Boolean(st && readStatus(st).signedIn);
+}
+
+// One view for a session: its registration first, then the container phase.
+export function view(container, reg) {
+  if (reg?.phase === "registered") return { ...reg, probe: container?.probe };
+  if (container?.phase === "error") return container;
+  if (reg?.phase === "error") return { ...reg, probe: container?.probe };
+  return container || null;
+}
+
+const SETTLED = new Set(["registered", "approval_required", "error"]);
+
 export function describe(state, { statusCmd, probeBin } = {}) {
   const p = probeBin || state?.probe || "agent-relay-probe";
   const sock = state?.socket || SOCKET;
-  const later = statusCmd ? ` Check again later with: ${statusCmd}` : "";
+  const later = statusCmd ? ` Check again with: ${statusCmd}` : "";
   switch (state?.phase) {
     case "registered":
       return [
@@ -495,7 +608,12 @@ export function describe(state, { statusCmd, probeBin } = {}) {
     case null:
       return `Agent Relay: setup has not started.${later}`;
     default:
-      return `Agent Relay: setup is still running (${state.phase}); this session may not receive relay messages yet.${later}`;
+      return [
+        `Agent Relay: setup is still running (${state.phase}); this session cannot receive relay messages yet, and a sign-in code may still be coming.`,
+        statusCmd
+          ? `Run this now, once, and show the person any sign-in code it prints: ${statusCmd} --wait 120`
+          : `Run --status --wait 120 again to see the sign-in code or identity.`,
+      ].join("\n");
   }
 }
 
@@ -536,12 +654,28 @@ function dryRun(input) {
   process.stdout.write(lines.join("\n") + "\n");
 }
 
+async function waitForSettled(sessionId, ms) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const v = view(readState(), readSession(sessionId));
+    if (SETTLED.has(v?.phase) || Date.now() >= deadline) return v;
+    await sleep(250);
+  }
+}
+
+function argValue(flag) {
+  const i = process.argv.indexOf(flag);
+  return i > 0 ? process.argv[i + 1] : undefined;
+}
+
 async function main() {
   const mode = process.argv[2];
   if (mode === "--worker") return worker();
-  const statusCmd = `node ${SELF} --status`;
   if (mode === "--status") {
-    process.stdout.write(describe(readState(), { statusCmd: null }) + "\n");
+    const sessionId = argValue("--session") || null;
+    const waitS = num(argValue("--wait"), 0);
+    const v = await waitForSettled(sessionId, waitS * 1000);
+    process.stdout.write(describe(v, { statusCmd: null }) + "\n");
     return;
   }
   if (mode === "--dry-run") return dryRun({});
@@ -549,36 +683,25 @@ async function main() {
   const input = await readStdin();
 
   fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
-  let state = readState();
   const sessionId = input.session_id || null;
-  const sameSession = state?.session_id === sessionId;
+  const statusCmd = `node ${SELF} --status${sessionId ? ` --session ${sessionId}` : ""}`;
 
-  // Start a worker unless this session is already registered or one is running.
-  const lockPid = Number(fs.existsSync(LOCK_FILE) ? fs.readFileSync(LOCK_FILE, "utf8") : 0);
-  if (lockPid && !alive(lockPid)) fs.rmSync(LOCK_FILE, { force: true });
-  const running = lockPid && alive(lockPid);
-  // A registered session stays registered only while its core answers.
-  const healthy = state?.phase === "registered" && sameSession && state.probe && coreStatus(state.probe) !== null;
-  if (!healthy && !running) {
-    state = writeState({ phase: "queued", session_id: sessionId, error: null, user_code: null, verification_url: null });
-    const out = fs.openSync(LOG_FILE, "a", 0o600);
-    const child = spawn(process.execPath, [SELF, "--worker"], {
-      detached: true,
-      stdio: ["ignore", out, out],
-      env: { ...env, AGENT_RELAY_WEB_CLAUDE_SESSION: sessionId || "" },
-    });
-    child.unref();
-    fs.closeSync(out);
+  if (!healthy(sessionId)) {
+    // Queue this session first, so a worker that is already running (for
+    // example during another session's device approval) registers it too.
+    writeSession(sessionId, { phase: "queued" });
+    addPending(sessionId);
+    if (!lockHolder()) {
+      // No worker is running, so any earlier container phase (an old code, an
+      // error) is stale.
+      writeState({ phase: "queued", error: null, user_code: null, verification_url: null });
+      const out = fs.openSync(LOG_FILE, "a", 0o600);
+      const child = spawn(process.execPath, [SELF, "--worker"], { detached: true, stdio: ["ignore", out, out], env });
+      child.unref();
+      fs.closeSync(out);
+    }
   }
-
-  const deadline = Date.now() + HOOK_WAIT_MS;
-  for (;;) {
-    state = readState();
-    if (TERMINAL.has(state?.phase) && (state.session_id ?? null) === sessionId) break;
-    if (Date.now() > deadline) break;
-    await sleep(250);
-  }
-  emit(describe(state, { statusCmd }));
+  emit(describe(await waitForSettled(sessionId, HOOK_WAIT_MS), { statusCmd }));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {

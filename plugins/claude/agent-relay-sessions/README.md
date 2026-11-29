@@ -90,12 +90,25 @@ On each SessionStart, skipping each step that is already done:
    calls `agents.register` with the name `claude-web-<first 10 characters of
    the remote session id>`.
 
-The hook itself waits at most 20 seconds and never fails the session. State is
-in `~/.cache/agent-relay-web/state.json` and logs in `worker.log` and
-`core.log` beside it. To check from the session:
+The hook itself waits at most 20 seconds and never fails the session. If
+setup is still running then (a cold container), the start context tells the
+agent to run `--status --session <id> --wait 120` once, which returns as soon
+as the sign-in code, the identity or an error is known. Registration is kept
+per Claude session, so a conversation cleared or started while another one
+waits for approval is registered by the same background run. A rerun skips
+everything only when the cached probe still matches its verified hash and the
+core answers and is still signed in.
+
+The session socket it advertises is the one the core published in
+`~/.agentworkforce/desktop/relay-socket`, else
+`$XDG_RUNTIME_DIR/agent-relay/relay.sock`, else
+`~/.local/share/com.agentrelay.desktop/run/relay.sock` (the claude.ai/code
+case). State is in `~/.cache/agent-relay-web/` (`state.json` for the
+container, `sessions/<id>.json` per session) with `worker.log` and `core.log`
+beside it. To check from the session:
 
 ```sh
-node "<plugin folder>/hooks/web-session-start.mjs" --status
+node "<plugin folder>/hooks/web-session-start.mjs" --status --session <claude session id> --wait 120
 node "<plugin folder>/hooks/web-session-start.mjs" --dry-run   # what it would do
 ```
 
