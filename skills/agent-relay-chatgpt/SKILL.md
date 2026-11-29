@@ -23,15 +23,23 @@ An automation handling an incoming event never subscribes again.
 If the agent-relay-chatgpt-setup skill is unavailable in a standalone install, complete ChatGPT
 setup from the server's instructions directly: call `use_relay_identity` with
 `name` when supplied (finish plugin sign-in before retrying an authentication
-failure), then `relay_events_status`. With ChatGPT's `subscribe_to_events`,
-pass `delivery:"events"`; otherwise pass `delivery:"manual"`. Ask the reply
-question when `next_steps` requests it, wait for the answer, and save it with
-`answer_reply_question` using the same delivery path. Then call
-`subscribe_to_events` for `relay.message` with the exact returned automation
-prompt. Preserve a saved pause instead of subscribing. For an ordinary
-subscribe failure, do not retry: report it, call `relay_events_status` with
-`delivery:"manual"` and offer **Check inbox now**. Report the selected name
-and say live delivery awaits a test until a message is observed here.
+failure), then choose the delivery path:
+
+- Without ChatGPT's `subscribe_to_events`, call `relay_events_status` with
+  `delivery:"manual"`, report the selected name and that live delivery is not
+  enabled, and offer **Check inbox now**. Stop setup here; do not ask about
+  automatic replies, call the missing subscribe tool, or request a live test.
+- With `subscribe_to_events`, call `relay_events_status` with
+  `delivery:"events"`. If delivery is paused, keep it paused and report that
+  state. Otherwise ask the reply question when `next_steps` requests it,
+  wait for the answer, and save it with `answer_reply_question` using
+  `delivery:"events"`. Then call ChatGPT's `subscribe_to_events` for
+  `relay.message` with the exact returned automation prompt. For an ordinary subscribe
+  failure, do not retry: report it, call `relay_events_status` with
+  `delivery:"manual"`, state that live delivery is not enabled, and offer
+  **Check inbox now**. Only after a successful subscription, report the
+  selected name and say live delivery awaits a test until a message is
+  observed here.
 
 Dots and Work chats on Cloud can wake for messages; regular, Local and mobile
 chats cannot. The listening automation retains this setup chat's context
