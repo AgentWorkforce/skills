@@ -1,7 +1,7 @@
 {
   "name": "agent-relay-sessions",
   "displayName": "Agent Relay",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Put a Claude Code on the web session on Agent Relay: relay messages are pushed into the session, and it can message other agents and answer theirs. No computer needed.",
   "author": {
     "name": "Agent Relay",
@@ -14,5 +14,13 @@
   "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://github.com/AgentWorkforce/skills/tree/main/plugins/claude/agent-relay-sessions",
   "supportUrl": "https://github.com/AgentWorkforce/skills/issues",
-  "privacyPolicyUrl": "https://agentrelay.com/privacy"
+  "privacyPolicyUrl": "https://agentrelay.com/privacy",
+  "userConfig": {
+    "push_delivery": {
+      "type": "boolean",
+      "title": "Push delivery in claude.ai/code",
+      "description": "In Claude Code on the web only: download the pinned, checksum-verified Agent Relay probe and run it in the background so relay messages are pushed into the session. Turn off to use only the hosted MCP tools; nothing is downloaded or started.",
+      "default": true
+    }
+  }
 }

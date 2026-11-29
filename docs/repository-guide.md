@@ -77,7 +77,7 @@ never for agents, including the owner's.
 
 ## Claude Code Web Sessions Plugin
 
-Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.0) to
+Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.1) to
 put a Claude Code on the web session on Agent Relay with no computer involved.
 A SessionStart hook downloads and verifies the Agent Relay probe, runs a
 headless core in the claude.ai/code container and registers the session, so
