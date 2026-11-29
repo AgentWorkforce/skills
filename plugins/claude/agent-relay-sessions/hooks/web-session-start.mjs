@@ -159,16 +159,16 @@ export function readStatus(obj) {
     signedIn: account.state === "signed_in",
     accountState: account.state ?? null,
     verification: workspace.verification ?? null,
-    // Right after sign-in the core reports a "preparing…" state (for example
-    // preparing_local_sessions) before it accepts registrations.
-    preparing: hasValue(b, (v) => /^preparing/.test(v)),
+    // Right after sign-in the core reports account.phase (for example
+    // preparing_local_sessions) before it accepts registrations; a ready core
+    // has phase null and auth_health "ready".
+    phase: account.phase ?? null,
+    authHealth: account.auth_health ?? null,
+    ready:
+      account.state === "signed_in" &&
+      !(typeof account.phase === "string" && /^prepar/.test(account.phase)) &&
+      (account.auth_health == null || account.auth_health === "ready"),
   };
-}
-
-function hasValue(obj, test, depth = 0) {
-  if (typeof obj === "string") return test(obj);
-  if (!obj || typeof obj !== "object" || depth > 6) return false;
-  return Object.values(obj).some((v) => hasValue(v, test, depth + 1));
 }
 
 // ---------------------------------------------------------------- state
@@ -559,7 +559,7 @@ async function worker() {
     const settle = Date.now() + CORE_SETTLE_MS;
     for (;;) {
       const st = readStatus(coreStatus(bin));
-      if (st.signedIn && !st.preparing) break;
+      if (st.ready) break;
       if (Date.now() >= settle) {
         log(`core still not ready after ${Math.round(CORE_SETTLE_MS / 1000)}s; hooks will keep trying to register`);
         break;

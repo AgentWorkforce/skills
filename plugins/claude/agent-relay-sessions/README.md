@@ -155,7 +155,7 @@ See [Privacy](https://agentrelay.com/privacy).
    run once from its own shell.
 
 After the device approval, the worker waits (up to 60 seconds) until the core
-reports the account signed in and is past its `preparing_local_sessions`
+reports the account signed in, `account.phase` past `preparing_local_sessions` and `auth_health` `ready`
 step, then marks the container ready. Meanwhile the next prompt gets one line,
 "sign-in approved, finishing setup", and the first hook after that registers
 the session, retrying for a few seconds if the core still refuses.

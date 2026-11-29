@@ -34,8 +34,15 @@ async function main() {
   if (args[0] === "call" && args[1] === "status.get") {
     if (!has("running")) return 1;
     const signed = has("signed_in");
+    // Shape seen from a real core in claude.ai/code (2026-11-29).
     const preparing = signed && has("preparing");
-    out({ ok: true, data: { account: { state: signed ? "signed_in" : "signed_out" }, workspace: { verification: signed ? "verified" : "none" }, ...(preparing ? { setup: { phase: "preparing_local_sessions" } } : {}) } });
+    out({
+      ok: true,
+      result: {
+        account: { state: signed ? "signed_in" : "signed_out", phase: preparing ? "preparing_local_sessions" : null, progress: null, action: null, error: null, auth_health: signed && !preparing ? "ready" : null },
+        workspace: { state: "found", verification: signed ? "verified" : "none" },
+      },
+    });
     return 0;
   }
   if (args[0] === "setup") {

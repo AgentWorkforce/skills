@@ -124,13 +124,20 @@ test("helpers", () => {
   assert.equal(archName("arm64"), "arm64");
   assert.equal(archName("ia32"), null);
   assert.deepEqual(coreEnv({ SSL_CERT_FILE: "a", SSL_CERT_DIR: "b", KEEP: "c" }), { KEEP: "c" });
-  assert.deepEqual(readStatus({ data: { account: { state: "signed_in" }, workspace: { verification: "verified" } } }), {
+  // The shape a ready core returned in claude.ai/code.
+  const real = { result: { account: { state: "signed_in", phase: null, progress: null, action: null, error: null, auth_health: "ready" }, workspace: { state: "found", verification: "verified" } } };
+  assert.deepEqual(readStatus(real), {
     signedIn: true,
     accountState: "signed_in",
     verification: "verified",
-    preparing: false,
+    phase: null,
+    authHealth: "ready",
+    ready: true,
   });
-  assert.equal(readStatus({ data: { account: { state: "signed_in" }, setup: { phase: "preparing_local_sessions" } } }).preparing, true);
+  const prep = { result: { account: { state: "signed_in", phase: "preparing_local_sessions", auth_health: null } } };
+  assert.equal(readStatus(prep).ready, false);
+  assert.equal(readStatus({ result: { account: { state: "signed_in", phase: null, auth_health: "refreshing" } } }).ready, false);
+  assert.equal(readStatus({ data: { account: { state: "signed_in" } } }).ready, true, "older cores without the fields");
   assert.equal(pushEnabled({}), true);
   assert.equal(pushEnabled({ CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "true" }), true);
   assert.equal(pushEnabled({ CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "false" }), false);
