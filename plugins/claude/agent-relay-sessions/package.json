@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.mjs",
     "dry-run": "node hooks/web-session-start.mjs --dry-run"
   },
   "engines": {
