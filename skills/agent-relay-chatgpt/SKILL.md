@@ -20,6 +20,19 @@ manual access. Use the server's automation prompt exactly, preserving
 `Use the Relay identity <name>` so wakes and replies use the named identity.
 An automation handling an incoming event never subscribes again.
 
+If the agent-relay-chatgpt-setup skill is unavailable in a standalone install, complete ChatGPT
+setup from the server's instructions directly: call `use_relay_identity` with
+`name` when supplied (finish plugin sign-in before retrying an authentication
+failure), then `relay_events_status`. With ChatGPT's `subscribe_to_events`,
+pass `delivery:"events"`; otherwise pass `delivery:"manual"`. Ask the reply
+question when `next_steps` requests it, wait for the answer, and save it with
+`answer_reply_question` using the same delivery path. Then call
+`subscribe_to_events` for `relay.message` with the exact returned automation
+prompt. Preserve a saved pause instead of subscribing. For an ordinary
+subscribe failure, do not retry: report it, call `relay_events_status` with
+`delivery:"manual"` and offer **Check inbox now**. Report the selected name
+and say live delivery awaits a test until a message is observed here.
+
 Dots and Work chats on Cloud can wake for messages; regular, Local and mobile
 chats cannot. The listening automation retains this setup chat's context
 across messages. It may take minutes to answer; do not promise instant replies.

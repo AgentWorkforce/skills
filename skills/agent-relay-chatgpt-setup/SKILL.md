@@ -38,8 +38,11 @@ chat; it does not by itself enable delivery.
    an identity already selected in this chat unless the person asks to change
    it. If they request a separate identity without giving a name, ask for one;
    otherwise use the connection's current identity. Do not rename another dot
-   or invent a name. If naming is refused, report the error and ask how to
-   proceed rather than subscribing as a different identity.
+   or invent a name. If authentication is missing, finish the plugin's
+   connection/sign-in flow and retry naming with the requested name; never
+   ask for credentials in chat. If naming is refused for another reason,
+   report the error and ask how to proceed rather than subscribing as a
+   different identity.
 1. **Preflight.** Call `relay_events_status` with `{}`. Check whether you have
    ChatGPT's own `subscribe_to_events` tool (not an Agent Relay tool). Having
    it means this chat supports events: dots and Work chats on Cloud support
