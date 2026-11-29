@@ -67,8 +67,9 @@ function runHook(s, input = { session_id: SESSION, hook_event_name: "SessionStar
   return ctx(node(s, [HARNESS], input));
 }
 
-function ensure(s, event = "UserPromptSubmit", id = SESSION) {
-  return ctx(node(s, [HARNESS, "--ensure"], { session_id: id, hook_event_name: event }));
+function ensure(s, event = "UserPromptSubmit", id = SESSION, extraEnv = {}) {
+  const t = { ...s, env: { ...s.env, ...extraEnv } };
+  return ctx(node(t, [HARNESS, "--ensure"], { session_id: id, hook_event_name: event }));
 }
 
 const status = (s, ...args) => node(s, [HARNESS, "--status", ...args]);
@@ -240,6 +241,9 @@ test("approval that outlasts the hook: a Stop hook registers silently after appr
   assert.ok(await waitFor(() => container(s)?.phase === "ready"));
   assert.equal(ensure(s, "Stop"), "", "Stop prints nothing");
   assert.equal(session(s)?.phase, "registered");
+  // Claude was not told during Stop, so the next prompt announces it, once.
+  assert.match(ensure(s, "UserPromptSubmit"), /registered as @claude-web-01d7pth7qd/);
+  assert.equal(ensure(s, "UserPromptSubmit"), "");
 });
 
 test("slow startup: the hook points at --register --wait, which registers from the agent's shell", async () => {
@@ -266,8 +270,11 @@ test("a second session started during another's approval registers on its own", 
   assert.match(runHook(s, { session_id: other }), /ABCD-EFGH/);
   fs.writeFileSync(path.join(s.fake, "approve"), "1");
   assert.ok(await waitFor(() => container(s)?.phase === "ready"));
-  assert.match(ensure(s, "UserPromptSubmit", other), /registered as/);
+  // The core identifies the caller's own Claude session; the fake reports
+  // the second session for this call.
+  assert.match(ensure(s, "UserPromptSubmit", other, { FAKE_SESSION: other }), /registered as/);
   assert.equal(session(s, other)?.phase, "registered");
+  assert.equal(session(s, other)?.relay_session_id, other);
 });
 
 test("a denied approval fails soft", async () => {
@@ -379,4 +386,28 @@ test("the advertised socket is the one the core uses", async () => {
   } finally {
     server.close();
   }
+});
+
+test("a registration for a different Claude session is not accepted", async () => {
+  const s = sandbox({ FAKE_SESSION: "6f1c2d3e-0000-4000-8000-0000000000ff" });
+  runHook(s);
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  ensure(s, "Stop");
+  assert.equal(session(s)?.phase, "unregistered");
+  assert.match(session(s)?.error || "", /not this one/);
+});
+
+test("turning push_delivery off stops the core this plugin started", async () => {
+  const s = sandbox({ FAKE_SERVE_STAY: "1" });
+  assert.match(await settle(s), /registered as/);
+  const pid = container(s)?.core_pid;
+  assert.ok(pid, "the core pid is recorded");
+  s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY = "false";
+  const out = runHook(s);
+  assert.match(out, /turned off .*the relay core this plugin had started was stopped/);
+  assert.ok(await waitFor(() => !fs.existsSync(path.join(s.fake, "running"))), "core is down");
+  assert.equal(session(s)?.phase, "unregistered");
+  assert.equal(container(s)?.phase, "off");
+  assert.match(node(s, [HARNESS, "--register", "--session", SESSION]), /turned off/);
+  assert.equal(calls(s.fake).filter((c) => c.args[0] === "register").length, 1, "no new registration while off");
 });

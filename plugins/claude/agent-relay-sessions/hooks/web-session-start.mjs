@@ -355,6 +355,7 @@ async function ensureCore(bin) {
   child.unref();
   fs.closeSync(out);
   log("started core pid", child.pid);
+  writeState({ core_pid: child.pid });
   const deadline = Date.now() + CORE_WAIT_MS;
   while (Date.now() < deadline) {
     await sleep(500);
@@ -455,8 +456,16 @@ function registerHere(sessionId) {
   const name = agentName(env.CLAUDE_CODE_REMOTE_SESSION_ID) || "claude-web";
   const description = `Claude Code on the web session ${env.CLAUDE_CODE_REMOTE_SESSION_ID || ""}`.trim();
   const out = parseRegister(probe(bin, registerArgs(socket, name, description), { timeoutMs: 20000 }));
+  if (out.ok && sessionId && out.reg.relay_session_id && out.reg.relay_session_id !== sessionId) {
+    // The core registered the session it found from our process ancestry; it
+    // must be this one.
+    const msg = `the core registered Claude session ${out.reg.relay_session_id}, not this one (${sessionId})`;
+    writeSession(sessionId, { phase: "unregistered", error: msg });
+    return { ok: false, code: "session_mismatch", message: msg };
+  }
   if (out.ok) {
-    writeSession(sessionId, { phase: "registered", ...out.reg, socket, probe: bin, error: null });
+    // announced: whether Claude has been told this identity yet.
+    writeSession(sessionId, { phase: "registered", ...out.reg, socket, probe: bin, error: null, announced: false });
   } else {
     const hint = out.code === "not_a_relay_session" ? " (this process is not inside the Claude Code session; run it from the session's own shell)" : "";
     writeSession(sessionId, { phase: "unregistered", error: `${out.message}${hint}` });
@@ -548,6 +557,7 @@ function healthy(sessionId) {
 // One view for a session: its registration first, then the container phase.
 export function view(container, reg) {
   if (reg?.phase === "registered") return { ...reg, probe: reg.probe || container?.probe };
+  if (container?.phase === "off") return container;
   if (container?.phase === "ready") return { ...container, phase: "unregistered", error: reg?.error || null };
   return container || null;
 }
@@ -577,6 +587,8 @@ export function describe(state, { registerCmd, probeBin } = {}) {
         `After approval (within ${Math.round(APPROVAL_TIMEOUT_S / 60)} minutes) the session registers with the next message.${reg}`,
         `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
       ].join("\n");
+    case "off":
+      return `Agent Relay push delivery is turned off (plugin option push_delivery). The hosted agent-relay-sessions MCP tools still send and read messages.`;
     case "error":
       return [
         `Agent Relay push delivery is not set up in this container: ${state.error}`,
@@ -653,6 +665,36 @@ export function pushEnabled(e = env) {
   return !["false", "0", "off", "no"].includes(v);
 }
 
+// push_delivery turned off: stop the core this plugin started, so nothing is
+// injected any more, and forget the registrations. Only our own core (by the
+// pid we recorded when starting it) is stopped.
+function stopOwnCore() {
+  const c = readState();
+  let stopped = false;
+  if (c?.core_pid && alive(c.core_pid)) {
+    try {
+      process.kill(c.core_pid, "SIGTERM");
+      stopped = true;
+    } catch {}
+  }
+  try {
+    for (const f of fs.readdirSync(SESSIONS_DIR)) {
+      const id = readJson(path.join(SESSIONS_DIR, f))?.session_id ?? null;
+      if (readSession(id)?.phase === "registered") writeSession(id, { phase: "unregistered", error: "push_delivery is off", announced: false });
+    }
+  } catch {}
+  if (c) writeState({ phase: "off", core_pid: null, error: null });
+  return stopped;
+}
+
+function readJson(f) {
+  try {
+    return JSON.parse(fs.readFileSync(f, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 // Entry point. Tests pass overrides (a fake probe, their own digests and
 // release folder, and the entry script the worker re-runs).
 export async function run(overrides = {}) {
@@ -683,10 +725,16 @@ async function main() {
     // Run by the agent from its own shell (a Claude child): wait for the core,
     // then register this session.
     const id = sessionArg;
+    if (!pushEnabled()) {
+      stopOwnCore();
+      process.stdout.write(describe({ phase: "off" }, {}) + "\n");
+      return;
+    }
     if (!readState()) startWorker();
     const c = await waitForContainer(num(argValue("--wait"), 0) * 1000);
     if (c?.phase === "ready" && readSession(id)?.phase !== "registered") registerHere(id);
     process.stdout.write(describe(view(readState(), readSession(id)), {}) + "\n");
+    if (readSession(id)?.phase === "registered") writeSession(id, { announced: true });
     return;
   }
 
@@ -695,21 +743,34 @@ async function main() {
   if (mode === "--ensure") {
     // UserPromptSubmit / Stop: cheap no-op unless the core is signed in and
     // this session is not registered yet.
-    if (!pushEnabled()) return;
+    if (!pushEnabled()) {
+      if (readState()?.core_pid) stopOwnCore();
+      return;
+    }
     const input = await readStdin();
     const id = input.session_id || null;
-    if (readSession(id)?.phase === "registered") return;
+    const prompt = input.hook_event_name === "UserPromptSubmit";
+    const announce = () => {
+      // Stop cannot add context, so a registration made there (or anywhere
+      // Claude was not told) is announced on the next prompt.
+      emit(describe(view(readState(), readSession(id)), {}), "UserPromptSubmit");
+      writeSession(id, { announced: true });
+    };
+    const reg = readSession(id);
+    if (reg?.phase === "registered") {
+      if (prompt && !reg.announced) announce();
+      return;
+    }
     if (readState()?.phase !== "ready") return;
     const out = registerHere(id);
-    if (out.ok && input.hook_event_name === "UserPromptSubmit") {
-      emit(describe(view(readState(), readSession(id)), {}), "UserPromptSubmit");
-    }
+    if (out.ok && prompt) announce();
     return;
   }
 
   if (!pushEnabled()) {
+    const stopped = stopOwnCore();
     emit(
-      "Agent Relay push delivery is turned off in this plugin's settings (push_delivery), so nothing was downloaded or started. The hosted agent-relay-sessions MCP tools still send and read messages; use check_relay_inbox for replies.",
+      `Agent Relay push delivery is turned off in this plugin's settings (push_delivery), so nothing was downloaded or started${stopped ? "; the relay core this plugin had started was stopped, so messages are no longer injected" : ""}. The hosted agent-relay-sessions MCP tools still send and read messages; use check_relay_inbox for replies.`,
     );
     return;
   }
@@ -725,6 +786,7 @@ async function main() {
     if (settled?.phase === "ready") registerHere(id);
   }
   emit(describe(view(readState(), readSession(id)), { registerCmd: registerCmd(id) }));
+  if (readSession(id)?.phase === "registered") writeSession(id, { announced: true });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) run();

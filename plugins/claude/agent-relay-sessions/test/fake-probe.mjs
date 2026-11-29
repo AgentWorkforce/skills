@@ -20,6 +20,15 @@ async function main() {
   if (args[0] === "serve") {
     await sleep(Number(process.env.FAKE_SERVE_DELAY_MS || 0));
     touch("running");
+    if (process.env.FAKE_SERVE_STAY) {
+      // Stay up like a real core; going down takes "running" with it.
+      process.on("SIGTERM", () => {
+        fs.rmSync(path.join(dir, "running"), { force: true });
+        process.exit(0);
+      });
+      setInterval(() => {}, 1 << 30);
+      await new Promise(() => {});
+    }
     return 0;
   }
   if (args[0] === "call" && args[1] === "status.get") {

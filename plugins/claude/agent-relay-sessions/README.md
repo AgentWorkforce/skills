@@ -60,7 +60,7 @@ before it is merged, add `"ref": "<branch>"` next to `"repo"`.
 
 | Option | Default | Effect |
 |--------|---------|--------|
-| `push_delivery` | on | Off: nothing is downloaded or started, and the session uses only the hosted MCP tools. |
+| `push_delivery` | on | Off: nothing is downloaded or started, and the session uses only the hosted MCP tools. Turning it off in a container where the plugin already started a core stops that core (the next hook run), so messages are no longer injected. |
 
 ## Set up
 
@@ -123,8 +123,8 @@ short:
   Agent Relay Sessions only if you select it.
 - **What it prints:** the relay identity, or the device code and link for
   you to approve, or why setup failed. Never keys or tokens.
-- **How to turn it off:** set the plugin option `push_delivery` to off, or
-  disable the plugin.
+- **How to turn it off:** set the plugin option `push_delivery` to off (the
+  next hook run also stops a core it had started), or disable the plugin.
 
 See [Privacy](https://agentrelay.com/privacy).
 
