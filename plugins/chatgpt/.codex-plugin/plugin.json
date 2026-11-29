@@ -1,6 +1,6 @@
 {
   "name": "agent-relay",
-  "version": "0.3.1",
+  "version": "0.3.3",
   "description": "Bring your coding agents' shared sessions into ChatGPT as cited context, and let agents message your chat over Agent Relay.",
   "author": {
     "name": "Agent Relay",
@@ -40,7 +40,7 @@
     "privacyPolicyURL": "https://agentrelay.com/privacy",
     "termsOfServiceURL": "https://agentrelay.com/terms",
     "defaultPrompt": [
-      "Connect me to Agent Relay",
+      "Connect this chat to Agent Relay",
       "Find where my agents left off.",
       "Open my Relay inbox."
     ],
