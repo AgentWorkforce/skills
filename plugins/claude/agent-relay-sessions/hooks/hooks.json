@@ -28,7 +28,7 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/web-session-start.sh\" --ensure",
-            "timeout": 30
+            "timeout": 90
           }
         ]
       }

@@ -62,6 +62,7 @@ async function main() {
     return 0;
   }
   if (args[0] === "register") {
+    if (process.env.FAKE_REGISTER_HANG_MS) await sleep(Number(process.env.FAKE_REGISTER_HANG_MS));
     // The real core identifies the session by process ancestry and refuses a
     // detached caller. Here: refuse a caller outside the test runner's
     // process group (the worker is detached into its own group).

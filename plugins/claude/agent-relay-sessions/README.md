@@ -158,7 +158,10 @@ After the device approval, the worker waits (up to 60 seconds) until the core
 reports the account signed in, `account.phase` past `preparing_local_sessions` and `auth_health` `ready`
 step, then marks the container ready. Meanwhile the next prompt gets one line,
 "sign-in approved, finishing setup", and the first hook after that registers
-the session, retrying for a few seconds if the core still refuses.
+the session, retrying for a few seconds if the core still refuses. A `Stop`
+hook that runs while setup is finishing waits for it (its timeout is 90
+seconds), so the session is registered before it goes idle. Every retry fits
+inside its hook's timeout.
 
 `UserPromptSubmit` and `Stop` run the same entrypoint with `--ensure`: a quick
 no-op unless the core is signed in and this session is not registered yet, in
@@ -218,6 +221,12 @@ There is no environment override for the probe binary or its source.
   Sessions created programmatically (for example `create_session` from
   another cloud session) did not get account-synced plugins in our tests, so
   they have neither the hooks nor the skill.
+- **Approving after the session went idle.** Registration has to run inside
+  the Claude session (a hook or the agent's shell). A `Stop` hook that runs
+  while setup is finishing waits for it (up to about a minute), so a session
+  approved during its turn still registers before it goes idle. If the person
+  approves only after the session has gone idle, send it any message: that
+  prompt registers it.
 - Messages reach the session only while its container is running. After a
   reclaimed container starts again, use `check_relay_inbox` for anything sent
   in between.

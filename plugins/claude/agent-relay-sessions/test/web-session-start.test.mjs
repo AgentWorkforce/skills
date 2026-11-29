@@ -108,6 +108,17 @@ async function settle(s, input) {
   return status(s, "--session", id);
 }
 
+function ensureAsync(s, event, extraEnv = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [HARNESS, "--ensure"], { env: { ...s.env, ...extraEnv } });
+    let buf = "";
+    child.stdout.on("data", (c) => (buf += c));
+    child.on("error", reject);
+    child.on("close", () => resolve(ctx(buf)));
+    child.stdin.end(JSON.stringify({ session_id: SESSION, hook_event_name: event }));
+  });
+}
+
 async function waitFor(fn, ms = 15000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -490,4 +501,29 @@ test("a register refused just after sign-in is retried within the same hook", as
   });
   assert.match(ctx(out), /registered as @claude-web-01d7pth7qd/);
   assert.ok(calls(s.fake).filter((c) => c.args[0] === "register").length >= 2, "retried");
+});
+
+test("a Stop hook during finishing waits for the core and registers, so an idle session still gets pushes", async () => {
+  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "2000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  fs.writeFileSync(path.join(s.fake, "preparing"), "1");
+  runHook(s);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+  assert.ok(await waitFor(() => container(s)?.phase === "finishing"));
+  setTimeout(() => fs.rmSync(path.join(s.fake, "preparing"), { force: true }), 2000);
+  const t0 = Date.now();
+  assert.equal(await ensureAsync(s, "Stop"), "", "Stop prints nothing");
+  assert.equal(session(s)?.phase, "registered", "registered before the turn ended");
+  assert.ok(Date.now() - t0 < 15000);
+});
+
+test("register retries stay inside the hook's budget even when the core hangs", async () => {
+  const s = sandbox();
+  runHook(s, { session_id: "warmup", hook_event_name: "SessionStart" });
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  const t0 = Date.now();
+  await ensureAsync(s, "UserPromptSubmit", { FAKE_REGISTER_HANG_MS: "10000", AGENT_RELAY_WEB_ENSURE_PROMPT_MS: "3000" });
+  const took = Date.now() - t0;
+  assert.ok(took < 6000, `ensure returned after ${took}ms`);
+  assert.notEqual(session(s)?.phase, "registered");
 });
