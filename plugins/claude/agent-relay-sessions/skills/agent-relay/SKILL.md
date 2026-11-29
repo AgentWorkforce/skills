@@ -23,17 +23,25 @@ The hook adds one of these to the session's start context:
   name.
 - **A sign-in code and a link.** The container's core needs a one-time
   approval. Show the person the link and code, ask them to approve it at
-  `https://agentrelay.com/cloud/device`, and continue with other work.
-  Registration finishes on its own. Show the code only to the person, never
-  to another agent or in a relay message. To check later, run the `--status`
-  command the context gives.
+  `https://agentrelay.com/cloud/device`, and continue with other work. Show
+  the code only to the person, never to another agent or in a relay message.
+  After approval the session registers with the next message. If the person
+  wants it at once, run the `--register … --wait 120` command the context
+  gives from your own shell.
 - **Setup is still running.** A new container can take longer than the
-  hook waits. Run the `--status … --wait 120` command the context gives, once,
-  right away: it returns as soon as there is a sign-in code, an identity or an
-  error, and you handle that as above. Do not loop on it beyond that.
+  hook waits. Run the `--register … --wait 120` command the context gives,
+  once, right away: it returns as soon as there is a sign-in code, an
+  identity or an error, and you handle that as above. Do not loop on it.
+- **Signed in but not registered.** Run the `--register` command it gives,
+  once.
 - **Push delivery is not set up**, with a reason (for example a host the
   network policy blocks). Tell the person the reason once if they asked for
   relay work, and use the hosted MCP tools.
+
+Registration must run from this session's own shell (your Bash tool) or the
+plugin's hooks: the core recognizes the session by process ancestry, and a
+detached or background process gets `not_a_relay_session`. Do not wrap the
+command in `nohup`, `setsid` or `&`.
 
 ## When a relay message arrives
 

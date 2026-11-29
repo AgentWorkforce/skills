@@ -1,18 +1,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import net from "node:net";
-import { agentName, archName, coreEnv, expectedSha, pickSession, readStatus, resolveSocket } from "../hooks/web-session-start.mjs";
+import {
+  procIdentity,
+  PROBE_SHA256,
+  PROBE_VERSION,
+  agentName,
+  archName,
+  coreEnv,
+  parseRegister,
+  probeAsset,
+  pushEnabled,
+  readStatus,
+  registerArgs,
+} from "../hooks/web-session-start.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const HOOK = path.join(here, "..", "hooks", "web-session-start.mjs");
+const ROOT = path.join(here, "..");
+const HOOK = path.join(ROOT, "hooks", "web-session-start.mjs");
+const SH = path.join(ROOT, "hooks", "web-session-start.sh");
+const HARNESS = path.join(here, "harness.mjs");
 const FAKE = path.join(here, "fake-probe.mjs");
 const SESSION = "6f1c2d3e-0000-4000-8000-000000000001";
+// The test runner stands in for the Claude Code process: the fake probe only
+// accepts `register` from its process group, as the core only accepts it from
+// Claude's descendants.
+const MY_PGID = execFileSync("ps", ["-o", "pgid=", "-p", String(process.pid)], { encoding: "utf8" }).trim();
 
 function sandbox(extra = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ar-web-"));
@@ -26,49 +45,66 @@ function sandbox(extra = {}) {
       HOME: path.join(root, "home"),
       CLAUDE_CODE_REMOTE: "true",
       CLAUDE_CODE_REMOTE_SESSION_ID: "cse_01D7PTH7QDABCDEF",
-      AGENT_RELAY_PROBE: FAKE,
+      TEST_PROBE: FAKE,
       FAKE_PROBE_DIR: fake,
       FAKE_SESSION: SESSION,
+      FAKE_CLAUDE_PGID: MY_PGID,
       SSL_CERT_FILE: "/etc/proxy-ca.pem",
       AGENT_RELAY_WEB_HOOK_WAIT_MS: "15000",
-      AGENT_RELAY_WEB_LIST_WAIT_MS: "3000",
       ...extra,
     },
   };
 }
 
-function runHook(env, input = { session_id: SESSION, hook_event_name: "SessionStart" }) {
-  const r = spawnSync(process.execPath, [HOOK], { env, input: JSON.stringify(input), encoding: "utf8", timeout: 30000 });
+function node(s, args, input) {
+  const r = spawnSync(process.execPath, args, { env: s.env, input: input && JSON.stringify(input), encoding: "utf8", timeout: 30000 });
   assert.equal(r.status, 0, r.stderr);
-  return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : "";
+  return r.stdout;
 }
+
+const ctx = (stdout) => (stdout.trim() ? JSON.parse(stdout).hookSpecificOutput.additionalContext : "");
+
+function runHook(s, input = { session_id: SESSION, hook_event_name: "SessionStart" }) {
+  return ctx(node(s, [HARNESS], input));
+}
+
+function ensure(s, event = "UserPromptSubmit", id = SESSION, extraEnv = {}) {
+  const t = { ...s, env: { ...s.env, ...extraEnv } };
+  return ctx(node(t, [HARNESS, "--ensure"], { session_id: id, hook_event_name: event }));
+}
+
+const status = (s, ...args) => node(s, [HARNESS, "--status", ...args]);
 
 function calls(fake) {
-  return fs
-    .readFileSync(path.join(fake, "calls.log"), "utf8")
-    .trim()
-    .split("\n")
-    .map((l) => JSON.parse(l));
-}
-
-function sessionState(s, id) {
   try {
-    return JSON.parse(fs.readFileSync(path.join(s.env.HOME, ".cache", "agent-relay-web", "sessions", `${id}.json`), "utf8"));
+    return fs
+      .readFileSync(path.join(fake, "calls.log"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
   } catch {
-    return null;
+    return [];
   }
 }
 
-function status(s, ...args) {
-  return spawnSync(process.execPath, [HOOK, "--status", ...args], { env: s.env, encoding: "utf8", timeout: 30000 }).stdout;
-}
+const cache = (s, ...p) => path.join(s.env.HOME, ".cache", "agent-relay-web", ...p);
+const readJson = (f) => {
+  try {
+    return JSON.parse(fs.readFileSync(f, "utf8"));
+  } catch {
+    return null;
+  }
+};
+const container = (s) => readJson(cache(s, "state.json"));
+const session = (s, id = SESSION) => readJson(cache(s, "sessions", `${id}.json`));
 
-// Run the hook, then wait until this session is registered (the fake approves
-// a device code at once) and return the session's status text.
+// SessionStart, then (the fake approves at once) the prompt hook that
+// registers after approval; returns the session's status text.
 async function settle(s, input) {
-  runHook(s.env, input);
+  runHook(s, input);
   const id = input?.session_id ?? SESSION;
-  assert.ok(await waitFor(() => ["registered", "error"].includes(sessionState(s, id)?.phase)), "session settles");
+  assert.ok(await waitFor(() => ["ready", "error"].includes(container(s)?.phase)), "container settles");
+  if (session(s, id)?.phase !== "registered") ensure(s, "Stop", id);
   return status(s, "--session", id);
 }
 
@@ -87,81 +123,183 @@ test("helpers", () => {
   assert.equal(archName("x64"), "x64");
   assert.equal(archName("arm64"), "arm64");
   assert.equal(archName("ia32"), null);
-  const e = coreEnv({ SSL_CERT_FILE: "a", SSL_CERT_DIR: "b", KEEP: "c" });
-  assert.deepEqual(e, { KEEP: "c" });
-  const hex = "a".repeat(64);
-  assert.equal(expectedSha(`${hex}  AgentRelay-Linux-x64-probe.tar.gz\n`, "AgentRelay-Linux-x64-probe.tar.gz"), hex);
-  assert.equal(expectedSha(`${hex}  other.tar.gz\n`, "AgentRelay-Linux-x64-probe.tar.gz"), null);
+  assert.deepEqual(coreEnv({ SSL_CERT_FILE: "a", SSL_CERT_DIR: "b", KEEP: "c" }), { KEEP: "c" });
   assert.deepEqual(readStatus({ data: { account: { state: "signed_in" }, workspace: { verification: "verified" } } }), {
     signedIn: true,
     accountState: "signed_in",
     verification: "verified",
   });
-  const list = { data: { sessions: [{ target: { kind: "claude-terminal", id: "x" }, live: true }, { target: { kind: "codex", id: "y" }, live: true }] } };
-  assert.equal(pickSession(list, "x").target.id, "x");
-  assert.equal(pickSession(list, "z"), null);
-  assert.equal(pickSession(list, null).target.id, "x");
+  assert.equal(pushEnabled({}), true);
+  assert.equal(pushEnabled({ CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "true" }), true);
+  assert.equal(pushEnabled({ CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "false" }), false);
+  assert.deepEqual(registerArgs("/s.sock", "n", "d"), ["register", "--socket", "/s.sock", "--name", "n", "--description", "d", "--mcp", "agent-relay-sessions", "--json"]);
+  const ok = parseRegister({ status: 0, stderr: "", json: { ok: true, data: { address: "n@vm", already_registered: true, direct_delivery: true, name: "n", session_id: "u" } } });
+  assert.deepEqual(ok, { ok: true, reg: { name: "n", address: "n@vm", already: true, direct_delivery: true, relay_session_id: "u" } });
+  const refused = parseRegister({ status: 1, stderr: "", json: { error: { code: "not_a_relay_session", message: "nope" } } });
+  assert.deepEqual(refused, { ok: false, code: "not_a_relay_session", message: "nope" });
 });
 
-test("does nothing outside claude.ai/code", () => {
+test("the probe is pinned in source", () => {
+  assert.match(PROBE_VERSION, /^\d{4}\.\d{1,2}\.\d{1,2}$/);
+  assert.match(PROBE_SHA256.x64, /^[0-9a-f]{64}$/);
+  assert.match(PROBE_SHA256.arm64, /^[0-9a-f]{64}$/);
+  assert.equal(probeAsset("x64"), `AgentRelay-${PROBE_VERSION}-Linux-x64-probe.tar.gz`);
+  const src = fs.readFileSync(HOOK, "utf8");
+  assert.doesNotMatch(src, /releases\/latest/);
+  assert.doesNotMatch(src, /\.sha256[`"']/, "no checksum file is fetched");
+  assert.doesNotMatch(src, /env\.AGENT_RELAY_PROBE\b|env\.AGENT_RELAY_RELEASE_BASE\b/, "no env override of the binary or release");
+});
+
+test("the shell entrypoint does nothing outside claude.ai/code", () => {
   const s = sandbox({ CLAUDE_CODE_REMOTE: "" });
-  assert.equal(runHook(s.env), "");
-  assert.equal(fs.existsSync(path.join(s.fake, "calls.log")), false);
-});
-
-test("dry run touches nothing", () => {
-  const s = sandbox({ AGENT_RELAY_PROBE: "" });
-  const r = spawnSync(process.execPath, [HOOK, "--dry-run"], { env: s.env, encoding: "utf8" });
+  const r = spawnSync(SH, [], { env: { ...s.env, CLAUDE_PLUGIN_ROOT: ROOT }, input: "{}", encoding: "utf8" });
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /claude-web-01d7pth7qd/);
-  assert.match(r.stdout, /AgentRelay-Linux-(x64|arm64)-probe\.tar\.gz/);
+  assert.equal(r.stdout, "");
   assert.equal(fs.existsSync(path.join(s.env.HOME, ".cache")), false);
 });
 
-test("device approval, then registration, then an idempotent rerun", async () => {
+test("the shell entrypoint runs the hook, which ignores test overrides in the environment", () => {
+  const s = sandbox({ AGENT_RELAY_PROBE: FAKE, CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "false" });
+  const r = spawnSync(SH, [], { env: { ...s.env, CLAUDE_PLUGIN_ROOT: ROOT }, input: JSON.stringify({ session_id: SESSION }), encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(ctx(r.stdout), /turned off in this plugin's settings/);
+  assert.deepEqual(calls(s.fake), [], "nothing downloaded or started when push_delivery is off");
+  const dry = spawnSync(SH, ["--dry-run"], { env: { ...s.env, CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "" }, encoding: "utf8" });
+  const v = PROBE_VERSION.replace(/\./g, "\\.");
+  assert.match(dry.stdout, new RegExp(`releases/download/v${v}/AgentRelay-${v}-Linux-`));
+  assert.match(dry.stdout, /pinned in source/);
+  assert.doesNotMatch(dry.stdout, /fake-probe/);
+});
+
+test("dry run touches nothing", () => {
   const s = sandbox();
-  const first = runHook(s.env);
-  // The worker may finish approval within the hook wait (the fake approves at
-  // once), so either message is valid here.
+  const out = node(s, [HOOK, "--dry-run"]);
+  assert.match(out, /claude-web-01d7pth7qd/);
+  assert.match(out, /--mcp agent-relay-sessions --json/);
+  assert.match(out, /no --workspace: the device approval decides the workspace/);
+  assert.equal(fs.existsSync(path.join(s.env.HOME, ".cache")), false);
+});
+
+test("device approval, then registration from the hook process, then an idempotent rerun", async () => {
+  const s = sandbox();
+  const first = runHook(s);
   assert.match(first, /ABCD-EFGH|registered as @claude-web-01d7pth7qd/);
-  assert.doesNotMatch(first, /good-key|token/i);
-  assert.ok(await waitFor(() => fs.existsSync(path.join(s.fake, `registered.${SESSION}`))));
-  assert.ok(await waitFor(() => sessionState(s, SESSION)?.phase === "registered"));
+  assert.doesNotMatch(first, /token/i);
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  if (session(s)?.phase !== "registered") ensure(s);
+  assert.equal(session(s)?.phase, "registered");
 
   const log = calls(s.fake);
   assert.ok(log.every((c) => c.ssl === null), "SSL_CERT_FILE must be unset for every probe call");
   assert.ok(log.some((c) => c.args[0] === "serve" && c.args.includes("--headless")));
-  const reg = log.find((c) => c.args[1] === "agents.register");
-  const params = JSON.parse(reg.args[reg.args.indexOf("--params") + 1]);
-  assert.deepEqual(params.target, { kind: "claude-terminal", id: SESSION });
-  assert.equal(params.name, "claude-web-01d7pth7qd");
+  const reg = log.find((c) => c.args[0] === "register");
+  assert.equal(reg.args[reg.args.indexOf("--name") + 1], "claude-web-01d7pth7qd");
 
-  const second = runHook(s.env);
+  const second = runHook(s);
   assert.match(second, /registered as @claude-web-01d7pth7qd \(address claude-web-01d7pth7qd@vm-test\)/);
   assert.match(second, /--reply-to/);
-  const rerun = calls(s.fake).slice(log.length);
-  assert.deepEqual(rerun.map((c) => c.args.join(" ")), ["call status.get"], "a registered session only checks its core");
+  assert.deepEqual(
+    calls(s.fake).slice(log.length).map((c) => c.args.join(" ")),
+    ["call status.get"],
+    "a registered session only checks its core",
+  );
+  assert.equal(ensure(s), "", "a registered session's prompt hook is a no-op");
 
   // The core died (same container): the hook starts it again and re-registers.
   fs.rmSync(path.join(s.fake, "running"));
-  const revived = await settle(s);
+  const revived = runHook(s);
   assert.match(revived, /registered as @claude-web-01d7pth7qd \(address claude-web-01d7pth7qd@vm-test\) \(already registered\)/);
-  assert.ok(calls(s.fake).some((c, i) => i >= log.length && c.args[0] === "serve"));
+  assert.match(status(s, "--session", SESSION), /registered as @claude-web-01d7pth7qd/);
+});
 
-  const status = spawnSync(process.execPath, [HOOK, "--status", "--session", SESSION], { env: s.env, encoding: "utf8" });
-  assert.match(status.stdout, /registered as @claude-web-01d7pth7qd/);
+test("the detached worker never registers; the core refuses it", async () => {
+  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "0" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  runHook(s);
+  assert.ok(await waitFor(() => container(s)?.phase === "approval_required"));
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  assert.equal(calls(s.fake).filter((c) => c.args[0] === "register").length, 0, "the worker made no register call");
+  assert.notEqual(session(s)?.phase, "registered");
+
+  // A detached caller is refused, as in the container (setsid -> not_a_relay_session).
+  const script = `require("child_process").spawn(process.execPath, [${JSON.stringify(HARNESS)}, "--register", "--session", ${JSON.stringify(SESSION)}], { detached: true, stdio: "ignore", env: process.env }).unref()`;
+  assert.equal(spawnSync(process.execPath, ["-e", script], { env: s.env }).status, 0);
+  assert.ok(await waitFor(() => session(s)?.phase === "unregistered" && /not inside the Claude Code session/.test(session(s)?.error || "")));
+
+  // The next prompt (a Claude child) registers it and tells the agent.
+  const out = ensure(s, "UserPromptSubmit");
+  assert.match(out, /registered as @claude-web-01d7pth7qd/);
+  assert.equal(session(s)?.phase, "registered");
+});
+
+test("approval that outlasts the hook: a Stop hook registers silently after approval", async () => {
+  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  assert.match(runHook(s), /approve code ABCD-EFGH/);
+  assert.equal(ensure(s, "Stop"), "", "no-op while approval is pending");
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  assert.equal(ensure(s, "Stop"), "", "Stop prints nothing");
+  assert.equal(session(s)?.phase, "registered");
+  // Claude was not told during Stop, so the next prompt announces it, once.
+  assert.match(ensure(s, "UserPromptSubmit"), /registered as @claude-web-01d7pth7qd/);
+  assert.equal(ensure(s, "UserPromptSubmit"), "");
+});
+
+test("slow startup: the hook points at --register --wait, which registers from the agent's shell", async () => {
+  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "200", FAKE_SERVE_DELAY_MS: "1500" });
+  const out = runHook(s);
+  assert.match(out, /setup is still running/);
+  assert.match(out, new RegExp(`--register --session ${SESSION} --wait 120`));
+  // It returns at the first settled state: the code (shown to the person) or,
+  // once approved, the registration. The fake approves at once, so a second
+  // run after a code always registers.
+  let r = node(s, [HARNESS, "--register", "--session", SESSION, "--wait", "20"]);
+  if (/approve code ABCD-EFGH/.test(r)) {
+    assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+    r = node(s, [HARNESS, "--register", "--session", SESSION, "--wait", "20"]);
+  }
+  assert.match(r, /registered as @claude-web-01d7pth7qd/);
+});
+
+test("a second session started during another's approval registers on its own", async () => {
+  const other = "6f1c2d3e-0000-4000-8000-000000000002";
+  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "2000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  assert.match(runHook(s), /ABCD-EFGH/);
+  assert.match(runHook(s, { session_id: other }), /ABCD-EFGH/);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  // The core identifies the caller's own Claude session; the fake reports
+  // the second session for this call.
+  assert.match(ensure(s, "UserPromptSubmit", other, { FAKE_SESSION: other }), /registered as/);
+  assert.equal(session(s, other)?.phase, "registered");
+  assert.equal(session(s, other)?.relay_session_id, other);
 });
 
 test("a denied approval fails soft", async () => {
   const s = sandbox();
   fs.writeFileSync(path.join(s.fake, "deny"), "1");
-  const out = runHook(s.env);
+  const out = runHook(s);
   assert.match(out, /ABCD-EFGH|Device approval did not complete/);
-  const state = path.join(s.env.HOME, ".cache", "agent-relay-web", "state.json");
-  assert.ok(await waitFor(() => JSON.parse(fs.readFileSync(state, "utf8")).phase === "error"));
-  const again = spawnSync(process.execPath, [HOOK, "--status"], { env: s.env, encoding: "utf8" });
-  assert.match(again.stdout, /Device approval did not complete/);
-  assert.match(again.stdout, /hosted agent-relay-sessions MCP tools/);
+  assert.ok(await waitFor(() => container(s)?.phase === "error"));
+  const again = status(s);
+  assert.match(again, /Device approval did not complete/);
+  assert.match(again, /hosted agent-relay-sessions MCP tools/);
+});
+
+test("a core that lost its sign-in is not treated as healthy", async () => {
+  const s = sandbox();
+  runHook(s);
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  ensure(s);
+  assert.equal(session(s)?.phase, "registered");
+  fs.rmSync(path.join(s.fake, "signed_in"));
+  const before = calls(s.fake).length;
+  runHook(s);
+  assert.ok(calls(s.fake).slice(before).some((c) => c.args[0] === "setup"), "sign-in runs again");
+  assert.ok(await waitFor(() => fs.existsSync(path.join(s.fake, "signed_in"))));
 });
 
 test("enrollment key is read from a file and passed on stdin", async () => {
@@ -169,7 +307,7 @@ test("enrollment key is read from a file and passed on stdin", async () => {
   const keyFile = path.join(s.root, "key");
   fs.writeFileSync(keyFile, "good-key\n");
   s.env.AGENT_RELAY_ENROLLMENT_KEY_FILE = keyFile;
-  const out = runHook(s.env);
+  const out = runHook(s);
   assert.match(out, /registered as @claude-web-01d7pth7qd/);
   assert.doesNotMatch(out, /good-key/);
   const setup = calls(s.fake).find((c) => c.args[0] === "setup");
@@ -177,96 +315,57 @@ test("enrollment key is read from a file and passed on stdin", async () => {
   assert.ok(!setup.args.join(" ").includes("good-key"));
 });
 
-test("downloads, verifies and caches the probe; refuses a bad checksum", async () => {
+function release(s) {
   const arch = archName();
-  if (!arch) return;
-  const s = sandbox({ AGENT_RELAY_PROBE: "" });
   const rel = path.join(s.root, "release");
   const tree = path.join(s.root, "tree", "agent_relay", "helpers");
   fs.mkdirSync(tree, { recursive: true });
-  fs.mkdirSync(rel);
+  fs.mkdirSync(rel, { recursive: true });
   fs.copyFileSync(FAKE, path.join(tree, "agent-relay-probe"));
   fs.chmodSync(path.join(tree, "agent-relay-probe"), 0o755);
-  const asset = `AgentRelay-Linux-${arch}-probe.tar.gz`;
-  const tar = spawnSync("tar", ["-czf", path.join(rel, asset), "-C", path.join(s.root, "tree"), "agent_relay"]);
-  assert.equal(tar.status, 0);
-
-  // Bad checksum first.
-  fs.writeFileSync(path.join(rel, `${asset}.sha256`), `${"0".repeat(64)}  ${asset}\n`);
-  s.env.AGENT_RELAY_RELEASE_BASE = `file://${rel}`;
-  const bad = runHook(s.env);
-  assert.match(bad, /Checksum mismatch/);
-
+  const asset = probeAsset(arch);
+  assert.equal(spawnSync("tar", ["-czf", path.join(rel, asset), "-C", path.join(s.root, "tree"), "agent_relay"]).status, 0);
   const sum = createHash("sha256").update(fs.readFileSync(path.join(rel, asset))).digest("hex");
-  fs.writeFileSync(path.join(rel, `${asset}.sha256`), `${sum}  ${asset}\n`);
-  const good = await settle(s);
-  assert.match(good, /registered as @claude-web-01d7pth7qd/);
-  const cached = path.join(s.env.HOME, ".cache", "agent-relay-web", "probe", arch, "agent_relay", "helpers", "agent-relay-probe");
+  delete s.env.TEST_PROBE;
+  s.env.TEST_RELEASE_BASE = `file://${rel}`;
+  return { arch, rel, sum, cached: cache(s, "probe", arch, "agent_relay", "helpers", "agent-relay-probe") };
+}
+
+test("downloads, verifies against the pinned digest and caches the probe", async () => {
+  if (!archName()) return;
+  const s = sandbox();
+  const { arch, rel, sum, cached } = release(s);
+
+  // A tarball that does not match the pinned digest is refused.
+  s.env.TEST_DIGESTS = JSON.stringify({ [arch]: "0".repeat(64) });
+  assert.match(runHook(s), /Checksum mismatch .*refusing to install/);
+  assert.equal(fs.existsSync(cached), false);
+
+  s.env.TEST_DIGESTS = JSON.stringify({ [arch]: sum });
+  assert.match(await settle(s), /registered as @claude-web-01d7pth7qd/);
   assert.ok(fs.existsSync(cached));
 
   // A new session in the same container reuses the cached binary even when the
   // release is unreachable.
   fs.rmSync(rel, { recursive: true });
-  const reuse = await settle(s, { session_id: SESSION, source: "resume" });
-  assert.match(reuse, /registered/);
-});
+  assert.match(runHook(s, { session_id: SESSION, source: "resume" }), /registered/);
 
-test("a core that lost its sign-in is not treated as healthy", async () => {
-  const s = sandbox();
-  assert.match(await settle(s), /registered as @claude-web-01d7pth7qd/);
-  fs.rmSync(path.join(s.fake, "signed_in"));
-  const before = calls(s.fake).length;
-  const out = runHook(s.env);
-  assert.match(out, /ABCD-EFGH|registered as/);
-  assert.ok(calls(s.fake).slice(before).some((c) => c.args[0] === "setup"), "sign-in runs again");
-  assert.ok(await waitFor(() => fs.existsSync(path.join(s.fake, "signed_in"))));
-});
-
-test("a second session queued during another's device approval is registered too", async () => {
-  const other = "6f1c2d3e-0000-4000-8000-000000000002";
-  const s = sandbox({ FAKE_SESSION: `${SESSION},${other}`, AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
-  fs.writeFileSync(path.join(s.fake, "hold"), "1");
-  assert.match(runHook(s.env), /ABCD-EFGH/);
-  // The conversation is cleared while the worker waits for approval.
-  assert.match(runHook(s.env, { session_id: other }), /ABCD-EFGH/);
-  fs.writeFileSync(path.join(s.fake, "approve"), "1");
-  assert.ok(await waitFor(() => sessionState(s, other)?.phase === "registered"));
-  assert.ok(await waitFor(() => sessionState(s, SESSION)?.phase === "registered"));
-  assert.match(status(s, "--session", other), /registered as @claude-web-01d7pth7qd/);
-});
-
-test("slow startup: the hook says to wait on --status, which then shows the code", async () => {
-  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "200", FAKE_SERVE_DELAY_MS: "1500" });
-  fs.writeFileSync(path.join(s.fake, "hold"), "1");
-  const out = runHook(s.env);
-  assert.match(out, /setup is still running/);
-  assert.match(out, new RegExp(`--status --session ${SESSION} --wait 120`));
-  assert.match(status(s, "--session", SESSION, "--wait", "20"), /approve code ABCD-EFGH/);
-  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+  // A cache verified for another pinned digest is not used.
+  s.env.TEST_DIGESTS = JSON.stringify({ [arch]: "1".repeat(64) });
+  fs.rmSync(path.join(s.fake, "running"));
+  assert.match(runHook(s), /Download of .* failed|cannot reach/);
 });
 
 test("a changed cached probe is not run; it is downloaded again", async () => {
-  const arch = archName();
-  if (!arch) return;
-  const s = sandbox({ AGENT_RELAY_PROBE: "" });
-  const rel = path.join(s.root, "release");
-  const tree = path.join(s.root, "tree", "agent_relay", "helpers");
-  fs.mkdirSync(tree, { recursive: true });
-  fs.mkdirSync(rel);
-  fs.copyFileSync(FAKE, path.join(tree, "agent-relay-probe"));
-  fs.chmodSync(path.join(tree, "agent-relay-probe"), 0o755);
-  const asset = `AgentRelay-Linux-${arch}-probe.tar.gz`;
-  spawnSync("tar", ["-czf", path.join(rel, asset), "-C", path.join(s.root, "tree"), "agent_relay"]);
-  const sum = createHash("sha256").update(fs.readFileSync(path.join(rel, asset))).digest("hex");
-  fs.writeFileSync(path.join(rel, `${asset}.sha256`), `${sum}  ${asset}\n`);
-  s.env.AGENT_RELAY_RELEASE_BASE = `file://${rel}`;
+  if (!archName()) return;
+  const s = sandbox();
+  const { arch, sum, cached } = release(s);
+  s.env.TEST_DIGESTS = JSON.stringify({ [arch]: sum });
   assert.match(await settle(s), /registered/);
 
-  const cached = path.join(s.env.HOME, ".cache", "agent-relay-web", "probe", arch, "agent_relay", "helpers", "agent-relay-probe");
   const tampered = path.join(s.fake, "tampered-ran");
   fs.writeFileSync(cached, `#!/bin/sh\ntouch '${tampered}'\nexit 1\n`);
-  const out = runHook(s.env);
-  assert.match(out, /registered/);
+  assert.match(runHook(s), /registered/);
   assert.equal(fs.existsSync(tampered), false, "the changed binary must never run");
   assert.equal(fs.readFileSync(cached, "utf8"), fs.readFileSync(FAKE, "utf8"), "the verified probe is restored");
 });
@@ -281,9 +380,69 @@ test("the advertised socket is the one the core uses", async () => {
   try {
     s.env.XDG_RUNTIME_DIR = runtime;
     const out = await settle(s);
-    assert.match(out, new RegExp(`read --socket ${sock.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `));
+    const esc = sock.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    assert.match(out, new RegExp(`read --socket ${esc} `));
+    const reg = calls(s.fake).find((c) => c.args[0] === "register");
+    assert.equal(reg.args[reg.args.indexOf("--socket") + 1], sock);
   } finally {
     server.close();
   }
-  assert.equal(typeof resolveSocket(), "string");
+});
+
+test("a registration for a different Claude session is not accepted", async () => {
+  const s = sandbox({ FAKE_SESSION: "6f1c2d3e-0000-4000-8000-0000000000ff" });
+  runHook(s);
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  ensure(s, "Stop");
+  assert.equal(session(s)?.phase, "unregistered");
+  assert.match(session(s)?.error || "", /not this one/);
+});
+
+test("turning push_delivery off stops the core this plugin started", async () => {
+  const s = sandbox({ FAKE_SERVE_STAY: "1" });
+  assert.match(await settle(s), /registered as/);
+  const pid = container(s)?.core_pid;
+  assert.ok(pid, "the core pid is recorded");
+  s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY = "false";
+  const out = runHook(s);
+  assert.match(out, /turned off .*the relay setup and core this plugin had started were stopped/);
+  assert.ok(await waitFor(() => !fs.existsSync(path.join(s.fake, "running"))), "core is down");
+  assert.equal(session(s)?.phase, "unregistered");
+  assert.equal(container(s)?.phase, "off");
+  assert.match(node(s, [HARNESS, "--register", "--session", SESSION]), /turned off/);
+  assert.equal(calls(s.fake).filter((c) => c.args[0] === "register").length, 1, "no new registration while off");
+});
+
+test("turning push_delivery off during setup cancels the worker and its core", async () => {
+  const s = sandbox({ FAKE_SERVE_STAY: "1", FAKE_SERVE_DELAY_MS: "3000", AGENT_RELAY_WEB_HOOK_WAIT_MS: "300" });
+  assert.match(runHook(s), /setup is still running/);
+  assert.ok(await waitFor(() => container(s)?.core_pid), "worker started a core");
+  const wpid = Number(fs.readFileSync(cache(s, "worker.lock"), "utf8"));
+  const cpid = container(s).core_pid;
+  s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY = "false";
+  assert.match(runHook(s), /were stopped/);
+  assert.ok(await waitFor(() => !procIdentity(wpid) && !procIdentity(cpid)), "worker and core are gone");
+  await new Promise((r) => setTimeout(r, 3500));
+  assert.equal(fs.existsSync(path.join(s.fake, "running")), false, "the core never came up");
+  assert.equal(container(s)?.phase, "off", "nothing overwrote the off state");
+  assert.equal(calls(s.fake).filter((c) => c.args[0] === "setup").length, 0, "no sign-in after off");
+});
+
+test("turning push_delivery off never signals a process that only reuses the core's pid", async () => {
+  const s = sandbox();
+  const other = spawnSync("sh", ["-c", "sleep 30 >/dev/null 2>&1 & echo $!"], { encoding: "utf8" });
+  const pid = Number(other.stdout.trim());
+  try {
+    fs.mkdirSync(cache(s), { recursive: true });
+    fs.writeFileSync(cache(s, "state.json"), JSON.stringify({ phase: "ready", core_pid: pid, core_ident: "Mon Jan  1 00:00:00 2024 agent-relay-probe serve --headless" }));
+    s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY = "false";
+    const out = runHook(s);
+    assert.match(out, /turned off/);
+    assert.doesNotMatch(out, /were stopped/);
+    assert.ok(procIdentity(pid), "the unrelated process is still running");
+  } finally {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  }
 });

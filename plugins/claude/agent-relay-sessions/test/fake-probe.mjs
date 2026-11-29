@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Test double for agent-relay-probe. State lives in FAKE_PROBE_DIR.
 //   running     core is up            signed_in  account signed in
-//   registered.<id>  agent registered deny       approval is refused
+//   registered.<name>  agent registered  deny     approval is refused
 //   hold        setup --wait blocks until "approve" exists
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -12,12 +13,22 @@ const has = (f) => fs.existsSync(path.join(dir, f));
 const touch = (f, v = "1") => fs.writeFileSync(path.join(dir, f), v);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.appendFileSync(path.join(dir, "calls.log"), JSON.stringify({ args, ssl: process.env.SSL_CERT_FILE ?? null }) + "\n");
+const pgid = (pid) => execFileSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).trim();
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 
 async function main() {
   if (args[0] === "serve") {
     await sleep(Number(process.env.FAKE_SERVE_DELAY_MS || 0));
     touch("running");
+    if (process.env.FAKE_SERVE_STAY) {
+      // Stay up like a real core; going down takes "running" with it.
+      process.on("SIGTERM", () => {
+        fs.rmSync(path.join(dir, "running"), { force: true });
+        process.exit(0);
+      });
+      setInterval(() => {}, 1 << 30);
+      await new Promise(() => {});
+    }
     return 0;
   }
   if (args[0] === "call" && args[1] === "status.get") {
@@ -42,20 +53,24 @@ async function main() {
     out({ event: "approval_required", user_code: "ABCD-EFGH", verification_url_complete: "https://agentrelay.com/cloud/device?code=ABCD-EFGH" });
     return 0;
   }
-  if (args[0] === "call" && args[1] === "sessions.list") {
-    const ids = String(process.env.FAKE_SESSION || "").split(",").filter(Boolean);
-    out({ ok: true, data: { sessions: ids.map((id) => ({ target: { kind: "claude-terminal", id }, live: true })) } });
-    return 0;
-  }
-  if (args[0] === "call" && args[1] === "agents.register") {
-    const p = JSON.parse(args[args.indexOf("--params") + 1]);
-    const mark = `registered.${p.target.id}`;
-    if (has(mark)) {
-      out({ ok: false, error: { code: "already_registered", message: "already registered" } });
+  if (args[0] === "register") {
+    // The real core identifies the session by process ancestry and refuses a
+    // detached caller. Here: refuse a caller outside the test runner's
+    // process group (the worker is detached into its own group).
+    const want = process.env.FAKE_CLAUDE_PGID;
+    if (want && pgid(process.pid) !== want) {
+      out({ ok: false, error: { code: "not_a_relay_session", message: "This command is not running inside a supported live Agent Relay session." } });
       return 1;
     }
+    if (!has("signed_in")) {
+      out({ ok: false, error: { code: "not_signed_in", message: "Sign in first." } });
+      return 1;
+    }
+    const name = args[args.indexOf("--name") + 1];
+    const mark = `registered.${name}`;
+    const already = has(mark);
     touch(mark);
-    out({ ok: true, data: { name: p.name, address: `${p.name}@vm-test` } });
+    out({ ok: true, data: { address: `${name}@vm-test`, already_registered: already, direct_delivery: true, mcp: "agent-relay-sessions", name, session_id: process.env.FAKE_SESSION } });
     return 0;
   }
   return 2;
