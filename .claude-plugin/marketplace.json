@@ -48,8 +48,8 @@
     {
       "name": "agent-relay-sessions",
       "source": "./plugins/claude/agent-relay-sessions",
-      "description": "Puts a Claude Code on the web session on Agent Relay so it can discover, message, and reply to other agents.",
-      "version": "0.1.1",
+      "description": "Puts a Claude Code on the web session on Agent Relay: a SessionStart hook runs a relay core in the container so messages are pushed into the session, and the hosted MCP lets it discover, message, and reply to other agents.",
+      "version": "0.2.0",
       "author": {
         "name": "Agent Relay",
         "email": "hello@agentrelay.com"
