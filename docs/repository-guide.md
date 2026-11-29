@@ -124,7 +124,11 @@ Grok Bot. The skill is also a canonical prpm package. The repository's
 `.cursor-plugin/marketplace.json` points to it for Cursor Marketplace review.
 [`plugins/chatgpt`](../plugins/chatgpt) packages the same hosted connection. Its
 review ZIP assembles the canonical [onboarding](../skills/agent-relay-chatgpt-setup/SKILL.md)
-and [usage](../skills/agent-relay-chatgpt/SKILL.md) prpm skills. Both require OAuth;
+and [usage](../skills/agent-relay-chatgpt/SKILL.md) prpm skills, both at `0.2.2`;
+the plugin manifests are `0.3.2`. In a dot or Work chat on Cloud, ask “Connect
+this chat to Agent Relay as <name>” to name it and complete subscription.
+See the plugin README for [release order and publication](../plugins/chatgpt/README.md#release-order-and-publication).
+Both require OAuth;
 repository availability does not mean either
 marketplace listing has been approved or published.
 
@@ -292,3 +296,22 @@ prpm.json                       # Package manifest
 - [Agent Relay](https://agentrelay.com)
 - [Agent Relay on prpm](https://prpm.dev/orgs?name=Agent+Relay)
 - [Skills on skills.sh](https://skills.sh/agentworkforce/skills)
+
+## Publishing individual skills
+
+This repository has no publish workflow. After release approval, a publisher
+logged in with `@agent-relay` organization access runs per-package commands
+from the repository root. A merge alone publishes nothing.
+
+Muse `0.1.1` from [#232](https://github.com/AgentWorkforce/skills/pull/232) uses
+the same route as the ChatGPT skills:
+
+```sh
+prpm publish --package agent-relay-muse --dry-run
+prpm publish --package agent-relay-muse
+prpm info @agent-relay/agent-relay-muse
+```
+
+Use `--package` to avoid publishing unrelated manifest entries. Muse is not
+bundled in the ChatGPT review ZIP; directory submission is a separate operation
+explained in the ChatGPT plugin README.

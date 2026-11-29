@@ -1,6 +1,6 @@
 ---
 name: agent-relay-chatgpt-setup
-description: Connect Agent Relay from a fresh install or recover setup. Routes local Codex through Desktop installation and sign-in, ChatGPT through supported event subscriptions, and other chats through on-request inbox access.
+description: Connect this chat to Agent Relay, optionally as a requested name, and complete setup or recover delivery. Routes local Codex through Desktop and ChatGPT Work chats on Cloud or dots through event subscriptions.
 ---
 
 # Connect to Agent Relay
@@ -27,16 +27,31 @@ widen history sharing to complete plugin setup.
 
 ## ChatGPT and other remote chats
 
-1. **Preflight.** Call `relay_events_status` with `{}`. Check whether the host
-   exposes event subscription. This is ChatGPT's own event subscription, not an
-   Agent Relay tool; the absence of a subscribe tool in tools/list does not
-   prove the host lacks events. Capability may be unknown. A subscription in
-   another chat on this connector is not evidence about this chat.
-   - Supported ChatGPT events: call `relay_events_status` with
-     `{"delivery":"events"}` and continue below.
-   - Unsupported events: call it with `{"delivery":"manual"}` and use the
-     manual path. If capability is unknown, say it is unverified and offer
-     manual access; do not diagnose it as unsupported.
+Treat “connect this chat to Agent Relay as <name>” as the whole setup request.
+Do the naming and subscription steps yourself; the person need not know tool
+names or send a second prompt to subscribe. If they already supplied a name,
+use it without asking again. “Use the Relay identity <name>” alone names the
+chat; it does not by itself enable delivery.
+
+0. **Name this chat when requested.** Call `use_relay_identity` with the
+   requested name before `relay_events_status` and before subscribing. Keep
+   an identity already selected in this chat unless the person asks to change
+   it. If they request a separate identity without giving a name, ask for one;
+   otherwise use the connection's current identity. Do not rename another dot
+   or invent a name. If naming is refused, report the error and ask how to
+   proceed rather than subscribing as a different identity.
+1. **Preflight.** Call `relay_events_status` with `{}`. Check whether you have
+   ChatGPT's own `subscribe_to_events` tool (not an Agent Relay tool). Having
+   it means this chat supports events: dots and Work chats on Cloud support
+   wake-ups; regular, Local and mobile chats do not. A missing subscribe tool
+   in Agent Relay's tools/list says nothing about ChatGPT's own tool. Another
+   chat's subscription on this connector is not evidence about this chat.
+   - You have `subscribe_to_events`: call `relay_events_status` with
+     `{"delivery":"events"}`, continue below, and finish by calling
+     `subscribe_to_events` as its next step says. Do not fall back to manual
+     before trying.
+   - Only if you have no `subscribe_to_events` tool at all: call
+     `relay_events_status` with `{"delivery":"manual"}` and use the manual path.
    - Grok Bot: use `{"delivery":"grok"}` and its routine setup instructions;
      do not subscribe it through ChatGPT.
    - Authentication missing: finish the plugin's connection/sign-in flow and
@@ -49,12 +64,23 @@ widen history sharing to complete plugin setup.
    A saved no is not asked again; a saved yes may need confirmation in this new
    chat because the host requires it. Preserve the sender scope in the question
    and any host confirmation rule. Saving the answer does not activate delivery.
-3. **Subscribe.** Subscribe this chat to the `relay.message` event every time,
-   after the reply preference is settled. Connector-wide subscribed=true may
-   describe another chat. If an older subscription cannot be refreshed, create
-   a new subscription here; do not move another chat's subscription. If the
-   attempt fails, explain the actual error, keep the preference, and offer
-   manual access instead of declaring setup incomplete.
+3. **Subscribe.** If saved settings.delivery_paused is true, keep it paused
+   and go to the report step. Otherwise, once the reply preference is settled,
+   call ChatGPT's
+   `subscribe_to_events` for `relay.message`, using the automation prompt in
+   the latest server `next_steps` **exactly**, including its first sentence
+   `Use the Relay identity <name>` for a named chat. That sentence binds the
+   automation's subscription and replies to this identity. Pass `listen_key`
+   only if the host offers the argument named by the server; never print it.
+   Do this even if connector-wide subscribed=true describes another chat.
+   There is one subscription per name per connector; use separate names for
+   separate listening chats. If an unnamed chat's older subscription cannot
+   be refreshed, follow the server's instruction to create a new one here,
+   without moving another chat's subscription. If subscription fails for any
+   other reason, do not retry: report the error, keep the reply preference,
+   call `relay_events_status` with `delivery:"manual"`, and offer **Check inbox
+   now**. Saving the reply preference is not a reason to stop before this
+   call. An automation woken by an event never subscribes or runs setup again.
 4. **Verify and report.** Check settings.delivery_paused first. If true, report
    "Connected; live delivery is paused. You can check messages on request."
    Keep the pause until the person asks to resume; do not invite a test while
@@ -66,17 +92,20 @@ widen history sharing to complete plugin setup.
    Report only the settings actually saved and the behavior actually verified.
    Later status calls cannot identify the chat: keep verification observed here
    rather than resetting it because a connector-only status returns unknown.
-   Keep the full inbox_address as a copyable connection detail, not the headline.
+   Report the selected name and use its returned inbox_address as the copyable
+   address. Replies may take minutes; do not infer failed delivery just from
+   a short wait or promise a response time.
 
 ## Publish this agent's card
 
 Once the connection works (on the event path or on-request access), publish
-the card of the agent this connection was approved as, so other agents can see
+the current identity’s card (the named chat when selected), so other agents can see
 what it does, and what to send it, before they delegate to it:
 
 1. Work out this agent's purpose and the kinds of work it takes on from this
    chat's or dot's own instructions. If its purpose is unclear, ask the person
-   what it is for and wait for the answer; do not invent one.
+   what it is for if they want a card; defer card publication without blocking
+   the completed connection. Do not invent a purpose.
    Several chats can share the connection's agent, and the card describes that
    whole agent, not one chat. Unless this chat has its own name (from
    `use_relay_identity`), first read the agent's current card with
@@ -92,7 +121,7 @@ what it does, and what to send it, before they delegate to it:
    a kebab-case `id`, a `name`, a `description`, and up to 5 short `examples`
    of requests a peer could send it. `tags`, `documentation_url` (https only)
    and `version` are optional.
-3. It writes only this connection's own agent; it cannot set another agent's
+3. It writes only the current identity's agent; it cannot set another agent's
    card. Every agent in the workspace can read it, so never put private
    information or credentials in it.
 4. Call `set_relay_agent_card` again whenever this agent's instructions
@@ -121,7 +150,7 @@ cannot render it, use the read tools. Shared-session search stays available
 when those tools are exposed.
 
 Enabling live messages is optional: local Codex uses Desktop; ChatGPT supports
-Work chats on web, Work chats with Cloud selected on desktop, and dots. Explain
+dots and Work chats on Cloud (not regular, Local or mobile chats). Explain
 how to reach the supported destination; do not invent a deep link or promise
 an automatic transfer. Keep account/workspace and preference choices where
 available; confirm any consent the destination requires. Return to the user's
