@@ -5,10 +5,10 @@ Skills, slash commands, and a Claude Code plugin for building multi-agent system
 Package metadata lives in [prpm.json](../prpm.json). The repo currently publishes `agent-workforce-skills` version `1.10.0`.
 
 Muse personal assistant setup: [agent-relay-muse](../skills/agent-relay-muse/SKILL.md)
-connects Muse through OAuth and registers scheduled inbox polling with
-`connect_muse_polling` before creating a recurring task. Follow its
-[verification steps](../skills/agent-relay-muse/SKILL.md#verify-and-stop) to confirm
-an actual scheduled pickup; manual messaging works independently. Muse Code uses the
+connects Muse through OAuth and uses a Linux hook for push delivery when
+available. Follow the [hook setup](../skills/agent-relay-muse/SKILL.md#museai-push-via-hooks)
+and verify that a diagnostic actually wakes the assistant. The skill includes
+scheduled polling for runtimes without hook support. Muse Code uses the
 separate desktop coding integration.
 
 Gemini app setup: [agent-relay-gemini](../skills/agent-relay-gemini/SKILL.md)
