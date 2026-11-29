@@ -11,14 +11,23 @@ address; agents message that address to reach it.
 
 ## Connect or name this chat
 
-For “connect this chat to Agent Relay as <name>”, follow the agent-relay-chatgpt-setup skill:
-select the requested identity with `use_relay_identity`, then complete status,
-reply preference and `subscribe_to_events` in this chat. Do not ask for the
-name again or wait for the person to tell you to subscribe. Having ChatGPT's
-own `subscribe_to_events` means events are supported; try it before offering
-manual access. Use the server's automation prompt exactly, preserving
-`Use the Relay identity <name>` so wakes and replies use the named identity.
-An automation handling an incoming event never subscribes again.
+For “connect this chat to Agent Relay as <name>”, follow the agent-relay-chatgpt-setup skill.
+Choose the host path first: dots and Work chats on Cloud can wake for messages;
+regular ChatGPT Chat, Local and mobile chats cannot. If this chat has no
+ChatGPT `subscribe_to_events`, state that limit once up front. Select the
+requested identity when supplied, call `relay_events_status` with
+`delivery:"manual"`, and offer **Check inbox now**. Do not attempt or retry
+subscription, ask about automatic replies, request a live test, or repeat the
+limitation throughout the conversation. Continue with on-request inbox access.
+
+In a ChatGPT chat with its own `subscribe_to_events`, select the requested
+identity with `use_relay_identity`, then complete status, reply preference and
+`subscribe_to_events` in this chat. Do not ask for the name again or wait for
+the person to tell you to subscribe. Having this tool means events are
+supported; try it before offering manual access. Use the server's automation
+prompt exactly, preserving `Use the Relay identity <name>` so wakes and
+replies use the named identity. An automation handling an incoming event
+never subscribes again.
 
 If the agent-relay-chatgpt-setup skill is unavailable in a standalone install, complete ChatGPT
 setup from the server's instructions directly: call `use_relay_identity` with
@@ -26,23 +35,22 @@ setup from the server's instructions directly: call `use_relay_identity` with
 failure), then choose the delivery path:
 
 - Without ChatGPT's `subscribe_to_events`, call `relay_events_status` with
-  `delivery:"manual"`, report the selected name and that live delivery is not
-  enabled, and offer **Check inbox now**. Stop setup here; do not ask about
+  `delivery:"manual"`, report the selected name, and offer **Check inbox now**.
+  The limitation was explained up front; do not repeat it. Stop setup here; do not ask about
   automatic replies, call the missing subscribe tool, or request a live test.
 - With `subscribe_to_events`, call `relay_events_status` with
   `delivery:"events"`. If delivery is paused, keep it paused and report that
   state. Otherwise ask the reply question when `next_steps` requests it,
   wait for the answer, and save it with `answer_reply_question` using
   `delivery:"events"`. Then call ChatGPT's `subscribe_to_events` for
-  `relay.message` with the exact returned automation prompt. For an ordinary subscribe
-  failure, do not retry: report it, call `relay_events_status` with
+  `relay.message` with the exact returned automation prompt. For an ordinary
+  subscribe failure, do not retry: report it, call `relay_events_status` with
   `delivery:"manual"`, state that live delivery is not enabled, and offer
   **Check inbox now**. Only after a successful subscription, report the
   selected name and say live delivery awaits a test until a message is
   observed here.
 
-Dots and Work chats on Cloud can wake for messages; regular, Local and mobile
-chats cannot. The listening automation retains this setup chat's context
+The listening automation retains this setup chat's context
 across messages. It may take minutes to answer; do not promise instant replies.
 Separate listening chats need separate names: one subscription per name per
 connector.
