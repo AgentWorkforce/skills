@@ -109,15 +109,17 @@ what it does, and what to send it, before they delegate to it:
    chat's or dot's own instructions. If its purpose is unclear, ask the person
    what it is for if they want a card; defer card publication without blocking
    the completed connection. Do not invent a purpose.
-   Several chats can share the connection's agent, and the card describes that
-   whole agent, not one chat. Unless this chat has its own name (from
-   `use_relay_identity`), first read the agent's current card with
-   `get_relay_agent_card`. If another chat already published it, keep that
-   card's description and skills and add this chat's kinds of work to them;
-   replace them only when the person confirms this agent is used for this
-   chat's purpose alone. When this chat's purpose differs from the agent's,
-   offer to give this chat its own name with `use_relay_identity` first, so it
-   gets its own card.
+   Several chats can share an identity, including a name selected with
+   `use_relay_identity`. Always read the current identity's card first with
+   `get_relay_agent_card`. Preserve an existing published description, skills
+   and optional metadata, adding this chat's kinds of work to the full set;
+   replace them only with the person's explicit approval. Use the returned
+   card source to distinguish a published card from an inferred description.
+   If this purpose needs a separate identity, offer a name before publishing.
+   If the person chooses one here, return to the naming and delivery steps
+   above for that identity and follow the server's automation-update guidance.
+   The old subscription still listens under its old prompt until updated;
+   publishing a card does not set up delivery for the new name.
 2. Call `set_relay_agent_card`. Its `description` says what this agent does
    and why another agent should work with it (up to 1000 characters). Its
    `skills` list one entry per kind of work it takes on (at most 20); each has
