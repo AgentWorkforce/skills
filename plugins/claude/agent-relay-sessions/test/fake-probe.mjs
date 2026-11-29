@@ -34,7 +34,8 @@ async function main() {
   if (args[0] === "call" && args[1] === "status.get") {
     if (!has("running")) return 1;
     const signed = has("signed_in");
-    out({ ok: true, data: { account: { state: signed ? "signed_in" : "signed_out" }, workspace: { verification: signed ? "verified" : "none" } } });
+    const preparing = signed && has("preparing");
+    out({ ok: true, data: { account: { state: signed ? "signed_in" : "signed_out" }, workspace: { verification: signed ? "verified" : "none" }, ...(preparing ? { setup: { phase: "preparing_local_sessions" } } : {}) } });
     return 0;
   }
   if (args[0] === "setup") {
@@ -62,7 +63,7 @@ async function main() {
       out({ ok: false, error: { code: "not_a_relay_session", message: "This command is not running inside a supported live Agent Relay session." } });
       return 1;
     }
-    if (!has("signed_in")) {
+    if (!has("signed_in") || has("preparing")) {
       out({ ok: false, error: { code: "not_signed_in", message: "Sign in first." } });
       return 1;
     }

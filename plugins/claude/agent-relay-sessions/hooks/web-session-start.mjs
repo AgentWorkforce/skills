@@ -71,6 +71,7 @@ const LOG_FILE = path.join(CACHE_DIR, "worker.log");
 const CORE_LOG = path.join(CACHE_DIR, "core.log");
 const HOOK_WAIT_MS = num(env.AGENT_RELAY_WEB_HOOK_WAIT_MS, 20000);
 const CORE_WAIT_MS = num(env.AGENT_RELAY_WEB_CORE_WAIT_MS, 30000);
+const CORE_SETTLE_MS = num(env.AGENT_RELAY_WEB_CORE_SETTLE_MS, 60000);
 const APPROVAL_TIMEOUT_S = num(env.AGENT_RELAY_WEB_APPROVAL_TIMEOUT_S, 900);
 // Hosts the container's network policy must allow, in the order they are used.
 export const DOWNLOAD_HOSTS = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
@@ -158,7 +159,16 @@ export function readStatus(obj) {
     signedIn: account.state === "signed_in",
     accountState: account.state ?? null,
     verification: workspace.verification ?? null,
+    // Right after sign-in the core reports a "preparing…" state (for example
+    // preparing_local_sessions) before it accepts registrations.
+    preparing: hasValue(b, (v) => /^preparing/.test(v)),
   };
+}
+
+function hasValue(obj, test, depth = 0) {
+  if (typeof obj === "string") return test(obj);
+  if (!obj || typeof obj !== "object" || depth > 6) return false;
+  return Object.values(obj).some((v) => hasValue(v, test, depth + 1));
 }
 
 // ---------------------------------------------------------------- state
@@ -543,6 +553,19 @@ async function worker() {
     }
     writeState({ phase: "signing_in" });
     await ensureSignedIn(bin, status);
+    // Approved: wait (bounded) until the core is signed in and past its
+    // preparing step, so the next Claude-child hook can register at once.
+    writeState({ phase: "finishing", user_code: null, verification_url: null });
+    const settle = Date.now() + CORE_SETTLE_MS;
+    for (;;) {
+      const st = readStatus(coreStatus(bin));
+      if (st.signedIn && !st.preparing) break;
+      if (Date.now() >= settle) {
+        log(`core still not ready after ${Math.round(CORE_SETTLE_MS / 1000)}s; hooks will keep trying to register`);
+        break;
+      }
+      await sleep(1000);
+    }
     writeState({ phase: "ready", socket: resolveSocket(), error: null, user_code: null, verification_url: null });
     log("core ready");
   } catch (e) {
@@ -612,6 +635,11 @@ export function describe(state, { registerCmd, probeBin } = {}) {
     case "unregistered":
       return [
         `Agent Relay: the container's core is signed in, but this session is not registered yet${state.error ? ` (${state.error})` : ""}. It registers on its own with your next message.${reg}`,
+        `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
+      ].join("\n");
+    case "finishing":
+      return [
+        `Agent Relay: sign-in approved, finishing setup. This session registers on its own with the next message; no need to check by hand.`,
         `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
       ].join("\n");
     case "approval_required":
@@ -819,8 +847,21 @@ async function main() {
       if (prompt && !reg.announced) announce();
       return;
     }
-    if (readState()?.phase !== "ready") return;
-    const out = registerHere(id);
+    const phase = readState()?.phase;
+    if (phase === "finishing" && prompt && !reg?.finishing_announced) {
+      emit("Agent Relay: sign-in approved, finishing setup. This session registers on its own in a moment; no need to check.", "UserPromptSubmit");
+      writeSession(id, { finishing_announced: true });
+      return;
+    }
+    if (phase !== "ready") return;
+    // The core can need a few more seconds after sign-in; retry briefly
+    // rather than leaving it to the agent.
+    let out = registerHere(id);
+    const deadline = Date.now() + (prompt ? 10000 : 5000);
+    while (!out.ok && !["not_a_relay_session", "session_mismatch", "no_probe"].includes(out.code) && Date.now() < deadline) {
+      await sleep(1500);
+      out = registerHere(id);
+    }
     if (out.ok && prompt) announce();
     return;
   }

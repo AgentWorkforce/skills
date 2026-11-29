@@ -32,6 +32,9 @@ The hook adds one of these to the session's start context:
   hook waits. Run the `--register … --wait 120` command the context gives,
   once, right away: it returns as soon as there is a sign-in code, an
   identity or an error, and you handle that as above. Do not loop on it.
+- **Sign-in approved, finishing setup.** Nothing to do: the session
+  registers on its own with the next message. Do not poll or re-run
+  commands for it.
 - **Signed in but not registered.** Run the `--register` command it gives,
   once.
 - **Push delivery is not set up**, with a reason (for example a host the
