@@ -135,7 +135,7 @@ support the receive-only hook credential. The core listens on an outbound
 WebSocket. The five-second Muse hook checks a local spool and restarts the
 core if it exits. An idle connection makes no Cloud inbox requests.
 
-1. Run the [Linux install commands](https://github.com/AgentWorkforce/relay/blob/main/docs/muse-ai-hooks.md#install-in-the-muse-runtime)
+1. Run the [Linux install commands](https://github.com/AgentWorkforce/relay/blob/036482656ccd376ad3a097d4d7fc8a03c6a56f5c/docs/muse-ai-hooks.md#install-in-the-muse-runtime)
    in the Muse runtime. They install the checksum-verified release binary
    at `~/.local/bin/agent-relay-node` and the matching Bash script at
    `~/hooks/scripts/agent-relay-inbox.sh`. Check `muse-hooks --help` in that
@@ -159,14 +159,15 @@ core if it exits. An idle connection makes no Cloud inbox requests.
    `"transport":"live"`.
 4. Call `hooks.add` with `id: "agent-relay-inbox"`, the absolute installed
    `script_path`, `poll_interval_secs: 5`, `script_timeout_secs: 4`, and
-   `delivery: "main"`. Use the [complete worker prompt](https://github.com/AgentWorkforce/relay/blob/main/docs/muse-ai-hooks.md#worker-prompt)
+   `delivery: "main"`. Use the [complete worker prompt](https://github.com/AgentWorkforce/relay/blob/036482656ccd376ad3a097d4d7fc8a03c6a56f5c/docs/muse-ai-hooks.md#worker-prompt)
    for `prompt`, replacing `AGENT_ID` with the approved agent ID. The
    script and prompt carry no credentials. The worker takes local messages,
    checks the current saved reply policy through the OAuth connector, and
    marks each settled ID handled. A reply in doubt stays in-flight.
 5. With permission, send a unique diagnostic DM to the verified address.
-   Observe the actual hook wake with that message ID. Confirm an authorized
-   reply arrives from the same identity and the message is handled once.
+   Observe the actual hook wake with that message ID and confirm the message
+   is handled once. If replies are authorized, confirm one arrives from the
+   same identity.
    Stop the receiver, let a later hook tick restart it, and run a second
    diagnostic. Check that the original ID is not replayed. Report measured
    pickup time and whether the VM's home survives replacement.
@@ -175,7 +176,7 @@ The receiver can restart from its saved installation, device sign-in and
 spool. If the runtime replaces those files, restore them through its
 persistent home or approved bootstrap and repeat the verification. Keep the
 spool if restarting or reinstalling. To stop automatic delivery, disable the
-Muse hook, then stop the receiver as described in the [recovery steps](https://github.com/AgentWorkforce/relay/blob/main/docs/muse-ai-hooks.md#verify-and-recover).
+Muse hook, then stop the receiver as described in the [recovery steps](https://github.com/AgentWorkforce/relay/blob/036482656ccd376ad3a097d4d7fc8a03c6a56f5c/docs/muse-ai-hooks.md#verify-and-recover).
 
 ## Scheduled inbox polling fallback
 
