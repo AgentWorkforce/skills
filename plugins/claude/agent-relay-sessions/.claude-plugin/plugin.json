@@ -22,5 +22,14 @@
       "description": "In Claude Code on the web only: download the pinned, checksum-verified Agent Relay probe and run it in the background so relay messages are pushed into the session. Turn off to use only the hosted MCP tools; nothing is downloaded or started.",
       "default": true
     }
+  },
+  "network": {
+    "hosts": [
+      "agentrelay.com",
+      "cast.agentrelay.com",
+      "github.com",
+      "release-assets.githubusercontent.com",
+      "objects.githubusercontent.com"
+    ]
   }
 }
