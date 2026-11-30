@@ -604,3 +604,20 @@ test("cold start: a bound code that appears after SessionStart is shown on the n
   assert.equal(ensure(s, "UserPromptSubmit"), "", "shown once");
   fs.writeFileSync(path.join(s.fake, "approve"), "1");
 });
+
+test("a probe that binds from the environment by itself is trusted when it reports the request bound", async () => {
+  const s = sandbox({ FAKE_BINDS_FROM_ENV: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.ok(setupCalls(s).every((c) => !c.args.includes("--web-session-id")), "flag not in its help, so not passed");
+  assert.match(out, /approve_relay_device now with user_code "ABCD-EFGH"/);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("the session id rule matches the probe's: cse_ plus 8 to 64 letters or digits", () => {
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_1234567" }), null, "7 is too short");
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_12345678" }), "cse_12345678");
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: `cse_${"a".repeat(64)}` }), `cse_${"a".repeat(64)}`);
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: `cse_${"a".repeat(65)}` }), null, "65 is too long");
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_abc-defgh" }), null);
+});

@@ -474,7 +474,10 @@ async function ensureSignedIn(bin, status) {
     const msg = findKey(events, "message") || first.stderr.trim().split("\n").pop() || `probe exit ${first.status}`;
     throw new Error(`Agent Relay sign-in could not start: ${msg}`);
   }
-  const bound = bind && (reportsBound(approval) || events.map(body).some(reportsBound));
+  // The probe is the authority on whether the request is bound (it can also
+  // bind from CLAUDE_CODE_REMOTE_SESSION_ID on its own), so trust its report
+  // even when the hook did not pass the flag.
+  const bound = reportsBound(approval) || events.map(body).some(reportsBound);
   writeState({
     phase: "approval_required",
     user_code: approval.user_code ?? null,

@@ -63,7 +63,10 @@ async function main() {
       out({ event: has("signed_in") ? "signed_in" : "expired", message: "code expired" });
       return has("signed_in") ? 0 : 1;
     }
-    const bound = args.includes("--web-session-id") && process.env.FAKE_BIND_REPORT !== "0";
+    // FAKE_BINDS_FROM_ENV=1: a probe that binds from CLAUDE_CODE_REMOTE_SESSION_ID
+    // itself, without the flag (its documented env fallback).
+    const fromEnv = process.env.FAKE_BINDS_FROM_ENV && /^cse_[A-Za-z0-9]{8,64}$/.test(process.env.CLAUDE_CODE_REMOTE_SESSION_ID || "");
+    const bound = (args.includes("--web-session-id") || fromEnv) && process.env.FAKE_BIND_REPORT !== "0";
     out({ event: "approval_required", user_code: "ABCD-EFGH", verification_url_complete: "https://agentrelay.com/cloud/device?code=ABCD-EFGH", ...(bound ? { web_session_bound: true } : {}) });
     return 0;
   }
