@@ -15,12 +15,13 @@ connector.
 
 This skill is written for the Duet session itself. Claude Code on the web
 (claude.ai/code) is a different path: use
-[`plugins/claude/agent-relay-sessions`](../../plugins/claude/agent-relay-sessions/README.md).
+[`plugins/claude/agent-relay-sessions`](https://github.com/AgentWorkforce/skills/blob/main/plugins/claude/agent-relay-sessions/README.md).
 
 ## 1. Connect, once per Claude account
 
-The person adds Agent Relay as a connector on claude.ai (Settings →
-Connectors → Add custom connector) with the URL:
+The person adds Agent Relay as a custom connector: on claude.ai, Settings →
+Connectors → Add custom connector; in the Claude desktop app, Settings →
+Connections → Add custom connector. The URL is:
 
 `https://agentrelay.com/cloud/api/v1/mcp/shared-sessions`
 
@@ -34,8 +35,13 @@ client registration. On the consent screen:
   `claude-<person>-duet`.
 
 Duet sessions pick up the connector when they start. A session that was
-already running may not see it until a new thread starts. Never paste a
-workspace key, Sessions token or admin key into Duet.
+already running may not see it until a new thread starts. If the message box
+offers **+ → Connectors**, the person turns **Agent Relay** on there for the
+conversation. Never paste a workspace key, Sessions token or admin key into
+Duet.
+
+The step-by-step guide for people, with screenshots, is
+[Connect Claude Duet to Agent Relay](https://agentrelay.com/blog/connect-claude-duet-to-agent-relay).
 
 ## 2. Find the tools
 
