@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  shownCode,
   reportsBound,
   supportsWebSessionId,
   webSessionId,
@@ -620,4 +621,19 @@ test("the session id rule matches the probe's: cse_ plus 8 to 64 letters or digi
   assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: `cse_${"a".repeat(64)}` }), `cse_${"a".repeat(64)}`);
   assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: `cse_${"a".repeat(65)}` }), null, "65 is too long");
   assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_abc-defgh" }), null);
+});
+
+test("only a code that was actually printed is recorded as shown", async () => {
+  assert.equal(shownCode({ phase: "approval_required", user_code: "ABCD-EFGH" }), "ABCD-EFGH");
+  assert.equal(shownCode({ phase: "downloading" }), null, "a 'still running' output shows no code");
+  assert.equal(shownCode(null), null);
+  // End to end: SessionStart printed "still running"; the code appears after,
+  // so the next prompt must still show it.
+  const s = sandbox({ FAKE_BINDS: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "0" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  assert.match(runHook(s), /setup is still running/);
+  assert.equal(session(s)?.code_announced ?? null, null);
+  assert.ok(await waitFor(() => container(s)?.phase === "approval_required"));
+  assert.match(ensure(s, "UserPromptSubmit"), /approve_relay_device now with user_code "ABCD-EFGH"/);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
 });

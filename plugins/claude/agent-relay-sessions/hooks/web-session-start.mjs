@@ -776,9 +776,15 @@ function argValue(flag) {
 const registerCmdFor = (id) => `node ${SELF} --register${id ? ` --session ${id}` : ""} --wait 120`;
 
 // Remember which code Claude was shown, so a prompt does not repeat it.
-function noteShown(id) {
-  const c = readState();
-  if (c?.phase === "approval_required" && c.user_code) writeSession(id, { code_announced: c.user_code });
+// Takes the exact snapshot that was printed: a code the worker published
+// after it was read was not shown, so it must still be shown on a prompt.
+export function shownCode(printed) {
+  return printed?.phase === "approval_required" && printed.user_code ? printed.user_code : null;
+}
+
+function noteShown(id, printed) {
+  const code = shownCode(printed);
+  if (code) writeSession(id, { code_announced: code });
 }
 
 // Plugin option push_delivery (userConfig); Claude Code exports it as
@@ -880,9 +886,10 @@ async function main() {
     if (!readState()) startWorker();
     const c = await waitForContainer(num(argValue("--wait"), 0) * 1000);
     if (c?.phase === "ready" && readSession(id)?.phase !== "registered") registerHere(id);
-    process.stdout.write(describe(view(readState(), readSession(id)), {}) + "\n");
-    if (readSession(id)?.phase === "registered") writeSession(id, { announced: true });
-    noteShown(id);
+    const printed = view(readState(), readSession(id));
+    process.stdout.write(describe(printed, {}) + "\n");
+    if (printed?.phase === "registered") writeSession(id, { announced: true });
+    noteShown(id, printed);
     return;
   }
 
@@ -973,9 +980,10 @@ async function main() {
     const settled = await waitForContainer(HOOK_WAIT_MS);
     if (settled?.phase === "ready") registerHere(id);
   }
-  emit(describe(view(readState(), readSession(id)), { registerCmd: registerCmd(id) }));
-  if (readSession(id)?.phase === "registered") writeSession(id, { announced: true });
-  noteShown(id);
+  const printed = view(readState(), readSession(id));
+  emit(describe(printed, { registerCmd: registerCmd(id) }));
+  if (printed?.phase === "registered") writeSession(id, { announced: true });
+  noteShown(id, printed);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) run();
