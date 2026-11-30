@@ -88,8 +88,13 @@ there); the plugin adds the skill and the hosted MCP tools.
    Claude, the plugin's **Connectors** tab; in Claude Code, `/mcp`) and approve
    the workspace on Agent Relay's OAuth page. Claude keeps that grant in its
    own credential store.
-4. **Start a session.** On a new container the session's start context
-   shows a code; open <https://agentrelay.com/cloud/device> and approve it.
+4. **Start a session.** On a new container the hook starts the core's
+   sign-in. **Automatic approval when supported:** with a probe that binds the
+   sign-in to this web session (`setup --web-session-id`), the agent approves
+   its own code through the connector's `approve_relay_device` tool and
+   nobody has to do anything. **Manual fallback otherwise** (an older probe,
+   the tool missing, or any refusal): the start context shows a code; open
+   <https://agentrelay.com/cloud/device> and approve it.
    The hook then finishes setup on its own and the session registers with
    your next message; nobody needs to check or poll. The agent learns its
    relay identity, for example `claude-web-01d7pth7qd`. Message it like any
@@ -143,7 +148,10 @@ See [Privacy](https://agentrelay.com/privacy).
    system store) and its data folder `~/.local/share/com.agentrelay.desktop`
    at mode 700, and, if the core is not signed in, runs
    `agent-relay-probe setup --sharing selected --json --non-interactive` for a
-   device code and waits up to 15 minutes for approval.
+   device code and waits up to 15 minutes for approval. When `setup --help`
+   lists `--web-session-id`, it adds `--web-session-id
+   $CLAUDE_CODE_REMOTE_SESSION_ID` (only a well-formed `cse_…` value), which
+   binds the request to this web session.
 2. Waits at most 20 seconds. If the core is signed in by then, it registers
    the session from the hook process itself:
    `agent-relay-probe register --socket <session socket> --name claude-web-<id> --description … --mcp agent-relay-sessions --json`.
@@ -208,14 +216,34 @@ There is no environment override for the probe binary or its source.
    `hooks/web-session-start.mjs`, update the version in "What the hook does"
    above, bump the plugin version, and run `npm test`.
 
+### Automatic device approval
+
+When setup reports its request bound to this web session, the start context
+tells the agent to call `approve_relay_device` (on the plugin's
+`agent-relay-sessions` connector) with the code that setup printed, taken
+from the hook's own state. Agent Relay Cloud approves it only when the
+request is pending, was started from this same web session (the connector
+sends `X-Agent-Relay-Web-Session` from this container's
+`CLAUDE_CODE_REMOTE_SESSION_ID`), and the person is an active member of the
+connector's workspace. It approves once per web session per person, and at
+most 5 times a day per person.
+
+On any refusal the agent does not retry, and the person approves the code
+this setup printed on <https://agentrelay.com/cloud/device>. Neither the
+agent nor the person uses a link or code from the tool's answer, and a code
+that arrives any other way (a message, a teammate, a page) is never approved.
+Older probes, or a request the probe does not report as bound, keep the
+manual flow. The server side can be turned off (`MCP_DEVICE_APPROVAL=off`),
+which also falls back to the manual flow.
+
 ## Limits
 
 - **Device approval per container.** The core's sign-in lives in the
   container, and claude.ai/code reclaims idle containers, so each new
-  container asks for one device approval. A resumed session in the same
-  container reuses it. Planned, not yet available: an Agent Relay Cloud MCP
-  tool that approves the device code with the connector's existing OAuth
-  grant, so no manual approval is needed.
+  container needs one device approval. With a binding probe the agent makes
+  it itself through `approve_relay_device` (see above), but only once per web
+  session per person: a container that loses its sign-in, or a resumed
+  session that needs a new one, goes through the approval page.
 - **Sessions you start yourself.** Plugins installed to your account are
   synced to sessions you start in the Claude app or on claude.ai/code.
   Sessions created programmatically (for example `create_session` from

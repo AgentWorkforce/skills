@@ -1,7 +1,7 @@
 {
   "name": "agent-relay-sessions",
   "displayName": "Agent Relay",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Put a Claude Code on the web session on Agent Relay: relay messages are pushed into the session, and it can message other agents and answer theirs. No computer needed.",
   "author": {
     "name": "Agent Relay",

@@ -45,6 +45,11 @@ async function main() {
     });
     return 0;
   }
+  if (args[0] === "setup" && args.includes("--help")) {
+    // FAKE_BINDS=1: a probe that has --web-session-id.
+    process.stdout.write(`Usage: agent-relay-probe setup [--workspace <id>] [--sharing <mode>]${process.env.FAKE_BINDS ? " [--web-session-id <cse_…>]" : ""} [--json] [--non-interactive] [--wait] [--timeout <s>]\n`);
+    return 0;
+  }
   if (args[0] === "setup") {
     if (args.includes("--enrollment-key-file")) {
       const key = fs.readFileSync(0, "utf8");
@@ -58,7 +63,8 @@ async function main() {
       out({ event: has("signed_in") ? "signed_in" : "expired", message: "code expired" });
       return has("signed_in") ? 0 : 1;
     }
-    out({ event: "approval_required", user_code: "ABCD-EFGH", verification_url_complete: "https://agentrelay.com/cloud/device?code=ABCD-EFGH" });
+    const bound = args.includes("--web-session-id") && process.env.FAKE_BIND_REPORT !== "0";
+    out({ event: "approval_required", user_code: "ABCD-EFGH", verification_url_complete: "https://agentrelay.com/cloud/device?code=ABCD-EFGH", ...(bound ? { web_session_bound: true } : {}) });
     return 0;
   }
   if (args[0] === "register") {

@@ -8,6 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  reportsBound,
+  supportsWebSessionId,
+  webSessionId,
   procIdentity,
   PROBE_SHA256,
   PROBE_VERSION,
@@ -526,4 +529,78 @@ test("register retries stay inside the hook's budget even when the core hangs", 
   const took = Date.now() - t0;
   assert.ok(took < 6000, `ensure returned after ${took}ms`);
   assert.notEqual(session(s)?.phase, "registered");
+});
+
+test("web-session binding helpers", () => {
+  assert.equal(supportsWebSessionId("  --web-session-id <cse_…>  bind the request"), true);
+  assert.equal(supportsWebSessionId("Usage: setup [--workspace <id>]"), false);
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_01D7PTH7QDABCDEF" }), "cse_01D7PTH7QDABCDEF");
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_x; rm -rf /" }), null);
+  assert.equal(webSessionId({}), null);
+  assert.equal(reportsBound({ web_session_bound: true }), true);
+  assert.equal(reportsBound({ web_session: { bound: true } }), true);
+  assert.equal(reportsBound({ event: "approval_required" }), false);
+});
+
+const setupCalls = (s) => calls(s.fake).filter((c) => c.args[0] === "setup" && !c.args.includes("--help"));
+
+test("a probe that binds: setup passes --web-session-id and the agent is told to call approve_relay_device with this setup's code", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.match(out, /approve_relay_device now with user_code "ABCD-EFGH"/);
+  assert.match(out, /code this container's own setup printed/);
+  assert.match(out, /If it is refused \(any reason\).*do not call it again/);
+  assert.match(out, /open https:\/\/agentrelay\.com\/cloud\/device and approve the code ABCD-EFGH/);
+  assert.match(out, /Do not use any link or code from the tool's answer/);
+  assert.doesNotMatch(out, /\?code=/, "no link carrying a code");
+  assert.ok(await waitFor(() => setupCalls(s).length >= 2));
+  for (const c of setupCalls(s)) {
+    const i = c.args.indexOf("--web-session-id");
+    assert.ok(i > 0, `setup ${c.args.join(" ")} binds`);
+    assert.equal(c.args[i + 1], "cse_01D7PTH7QDABCDEF");
+  }
+  assert.equal(container(s)?.bound, true);
+  // Approval (automatic or manual) then finishes as before.
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  assert.match(ensure(s, "UserPromptSubmit"), /registered as @claude-web-01d7pth7qd/);
+});
+
+test("an older probe without --web-session-id keeps the manual flow", async () => {
+  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.match(out, /Tell the person: open .* and approve code ABCD-EFGH/);
+  assert.doesNotMatch(out, /approve_relay_device/);
+  assert.ok(setupCalls(s).every((c) => !c.args.includes("--web-session-id")));
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("a probe that takes the flag but does not report the request bound keeps the manual flow", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", FAKE_BIND_REPORT: "0", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.doesNotMatch(out, /approve_relay_device/);
+  assert.match(out, /approve code ABCD-EFGH/);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("an invalid remote session id is never passed to setup", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", CLAUDE_CODE_REMOTE_SESSION_ID: "cse_bad id", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.doesNotMatch(out, /approve_relay_device/);
+  assert.ok(setupCalls(s).every((c) => !c.args.includes("--web-session-id")));
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("cold start: a bound code that appears after SessionStart is shown on the next prompt, once", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "200", FAKE_SERVE_DELAY_MS: "1500" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  assert.match(runHook(s), /setup is still running/);
+  assert.ok(await waitFor(() => container(s)?.phase === "approval_required"));
+  assert.match(ensure(s, "UserPromptSubmit"), /approve_relay_device now with user_code "ABCD-EFGH"/);
+  assert.equal(ensure(s, "UserPromptSubmit"), "", "shown once");
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
 });
