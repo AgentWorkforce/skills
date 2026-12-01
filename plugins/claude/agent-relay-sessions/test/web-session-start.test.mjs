@@ -641,3 +641,18 @@ test("only a code that was actually printed is recorded as shown", async () => {
   assert.match(ensure(s, "UserPromptSubmit"), /approve_relay_device now with user_code "ABCD-EFGH"/);
   fs.writeFileSync(path.join(s.fake, "approve"), "1");
 });
+
+test("a code already offered is never offered to approve_relay_device again, even on a resumed SessionStart", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  assert.match(runHook(s), /approve_relay_device now with user_code "ABCD-EFGH"/);
+  // The tool refused (say); the session is resumed.
+  const resumed = runHook(s, { session_id: SESSION, hook_event_name: "SessionStart", source: "resume" });
+  assert.match(resumed, /already offered for this code: do not call it again/);
+  assert.match(resumed, /open https:\/\/agentrelay\.com\/cloud\/device and approve the code ABCD-EFGH/);
+  assert.doesNotMatch(resumed, /approve_relay_device now/);
+  assert.doesNotMatch(node(s, [HARNESS, "--register", "--session", SESSION]), /approve_relay_device now/);
+  assert.equal(ensure(s, "UserPromptSubmit"), "");
+  // A new code (a new sign-in) may be offered once.
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});

@@ -655,7 +655,11 @@ function healthy(sessionId) {
 }
 
 // One view for a session: its registration first, then the container phase.
+// offered: this session was already shown this exact code.
 export function view(container, reg) {
+  if (container?.phase === "approval_required" && container.user_code) {
+    return { ...container, offered: reg?.code_announced === container.user_code };
+  }
   if (reg?.phase === "registered") return { ...reg, probe: reg.probe || container?.probe };
   if (container?.phase === "off") return container;
   if (container?.phase === "ready") return { ...container, phase: "unregistered", error: reg?.error || null };
@@ -686,6 +690,15 @@ export function describe(state, { registerCmd, probeBin } = {}) {
         `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
       ].join("\n");
     case "approval_required":
+      if (state.bound && state.user_code && state.offered) {
+        // This code was already offered to the agent (it may have been
+        // refused): never ask for the tool again, only the manual fallback.
+        return [
+          `Agent Relay: this container's sign-in is still waiting for approval of code ${state.user_code}, which this container's setup printed.`,
+          `approve_relay_device was already offered for this code: do not call it again. Tell the person to open ${APPROVAL_PAGE} and approve the code ${state.user_code}.${reg}`,
+          `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
+        ].join("\n");
+      }
       if (state.bound && state.user_code) {
         return [
           `Agent Relay: this container's relay core needs a one-time sign-in, and this session can approve it itself.`,
