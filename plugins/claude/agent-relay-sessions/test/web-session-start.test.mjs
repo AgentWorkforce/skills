@@ -538,9 +538,13 @@ test("web-session binding helpers", () => {
   assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_01D7PTH7QDABCDEF" }), "cse_01D7PTH7QDABCDEF");
   assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_x; rm -rf /" }), null);
   assert.equal(webSessionId({}), null);
-  assert.equal(reportsBound({ web_session_bound: true }), true);
-  assert.equal(reportsBound({ web_session: { bound: true } }), true);
+  assert.equal(reportsBound({ web_session_bound: true, web_session: "sha256:0123456789ab" }), true);
+  assert.equal(reportsBound({ web_session_bound: false }), false);
+  assert.equal(reportsBound({ web_session_bound: "true" }), false, "only the boolean true");
+  assert.equal(reportsBound({ bound: true }), false, "no guessed field names");
+  assert.equal(reportsBound({ web_session: { bound: true } }), false);
   assert.equal(reportsBound({ event: "approval_required" }), false);
+  assert.equal(reportsBound({ status: "action_required", code: "device_approval_required", user_code: "ABCD-EFGH", web_session_bound: true }), true, "the final result carries it too");
 });
 
 const setupCalls = (s) => calls(s.fake).filter((c) => c.args[0] === "setup" && !c.args.includes("--help"));

@@ -218,7 +218,9 @@ There is no environment override for the probe binary or its source.
 
 ### Automatic device approval
 
-When setup reports its request bound to this web session, the start context
+When setup reports its request bound to this web session
+(`"web_session_bound": true` in its JSON; the probe never prints the raw id,
+only a `web_session` hash), the start context
 tells the agent to call `approve_relay_device` (on the plugin's
 `agent-relay-sessions` connector) with the code that setup printed, taken
 from the hook's own state. Agent Relay Cloud approves it only when the
@@ -233,7 +235,9 @@ this setup printed on <https://agentrelay.com/cloud/device>. Neither the
 agent nor the person uses a link or code from the tool's answer, and a code
 that arrives any other way (a message, a teammate, a page) is never approved.
 Older probes, or a request the probe does not report as bound, keep the
-manual flow. The server side can be turned off (`MCP_DEVICE_APPROVAL=off`),
+manual flow. A probe can report a request bound to a Cloud that does not
+check bindings yet; the tool then refuses with `device_not_bound`, and the
+manual flow applies. The server side can be turned off (`MCP_DEVICE_APPROVAL=off`),
 which also falls back to the manual flow.
 
 ## Limits

@@ -432,14 +432,12 @@ function setupArgs({ bind = false } = {}) {
   return args;
 }
 
-// Did setup report that its request is bound to this web session? Tolerant
-// of the field name until the probe's JSON surface is final.
+// Did setup report its request bound to this web session? The probe always
+// reports web_session_bound (true only when it sent a valid id and Cloud
+// accepted the bound start), on the approval_required event and on the final
+// result; anything but true is unbound.
 export function reportsBound(event) {
-  if (!event || typeof event !== "object") return false;
-  if (event.web_session_bound === true || event.bound === true) return true;
-  const ws = event.web_session ?? event.web_session_binding;
-  if (ws && typeof ws === "object" && (ws.bound === true || ws.state === "bound")) return true;
-  return false;
+  return Boolean(event && typeof event === "object" && event.web_session_bound === true);
 }
 
 async function ensureSignedIn(bin, status) {
