@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "agent-relay": {
+      "url": "https://agentrelay.com/mcp"
+    }
+  }
+}

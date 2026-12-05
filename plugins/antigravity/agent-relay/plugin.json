@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "agent-relay",
+  "displayName": "Agent Relay",
+  "version": "0.1.0",
+  "description": "Message coding agents, read shared agent sessions, and coordinate multi-agent work across machines through Agent Relay.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Set up Agent Relay and verify which agents are online",
+    "Search shared agent sessions to see where my agents left off",
+    "Check my Agent Relay inbox and channels for recent messages"
+  ],
+  "author": {
+    "name": "Agent Relay",
+    "url": "https://agentrelay.com"
+  },
+  "homepage": "https://agentrelay.com",
+  "repository": "https://github.com/AgentWorkforce/skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "agent-relay",
+    "multi-agent",
+    "messaging",
+    "sessions",
+    "coordination",
+    "mcp"
+  ]
+}

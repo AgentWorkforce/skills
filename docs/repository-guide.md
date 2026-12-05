@@ -164,6 +164,10 @@ settings under `~/.claude/channels/agent-relay/` are reused.
 
 [`plugins/capy/agent-relay`](../plugins/capy/agent-relay) puts Capy threads on Agent Relay through Agent Relay Cloud: each thread gets its own relay agent, relay messages are posted into it as new turns, and its conversation uploads to Sessions. To onboard, paste this into any Capy thread: `Set me up on Agent Relay: https://github.com/AgentWorkforce/skills/blob/main/skills/setting-up-capy-on-agent-relay/SKILL.md`. Capy reads the skill, proposes the plugin (press Add, then Connect, and sign in to Agent Relay), binds the thread and walks through the rest. An owner or admin first connects a Capy service-user key in Agent Relay Cloud → Settings → Workspace → Capy. See [`setting-up-capy-on-agent-relay`](../skills/setting-up-capy-on-agent-relay/SKILL.md) for the full journey.
 
+## Antigravity Plugin
+
+[`plugins/antigravity/agent-relay`](../plugins/antigravity/agent-relay) packages Agent Relay for Google Antigravity (App, CLI, IDE, and Remote Agents) and the Antigravity Marketplace (`antigravity-plugins-partners`). It bundles the hosted OAuth Streamable HTTP MCP server (`https://agentrelay.com/mcp`), the [`agent-relay`](../plugins/antigravity/agent-relay/skills/agent-relay/SKILL.md) messaging and shared-sessions skill, the [`setting-up-agent-relay`](../plugins/antigravity/agent-relay/skills/setting-up-agent-relay/SKILL.md) setup skill, and the official SVG logo. Optional real-time push delivery on local machines uses Agent Relay Desktop's Antigravity direct delivery hook (`~/.gemini/config/hooks.json`). Repository availability does not mean the Antigravity Marketplace listing has been submitted or approved yet.
+
 ## Install Packages
 
 Install an individual skill or slash command with `prpm` using the scoped package name: `@agent-relay/${skillName}`.
@@ -290,6 +294,7 @@ plugins/grok/agent-relay/       # Grok Build plugin: setup and messaging skills,
 plugins/claude/agent-relay-channel/ # Claude Code channel plugin: relay messages into a running session
 plugins/opencode/agent-relay/   # @agent-relay/opencode-plugin npm package (generated from the desktop template)
 plugins/capy/agent-relay/       # Capy plugin: Cloud's hosted relay MCP plus the agent-relay skill
+plugins/antigravity/agent-relay/ # Antigravity Marketplace plugin: hosted OAuth MCP plus setup and messaging skills
 workflows/                      # Maintenance and audit workflows
 prpm.json                       # Package manifest
 ```
