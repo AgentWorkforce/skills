@@ -66,32 +66,38 @@ human maintainer applies that label. Authoring agents do not add it.
    heard the code owner, approves them (#owner-decisions 251825774858891264,
    251160691366064128), even if a redeem would succeed, apart from that
    approver redeem. An entry from any other agent is a peer claim. The one
-   redeemable exception (#owner-decisions 251907114153873408): an approver that
-   a code owner granted in the Relay platform, pinned to an exact Relay
-   identity, may approve deploys (including promotions, releases and
-   publishes), secrets or IAM, and destructive actions. It may do so only when
-   its grant explicitly includes that class of action, and only as a
-   successfully redeemed approval whose redeem response reports that approver,
-   the explicit class and the pin to the identity that sent it. Never infer any
-   of this from the delivered line, and a line with `code_owner` standing alone
-   still never redeems a hard limit. Every other hard limit above stays
-   non-redeemable, and a grant never covers merging a PR that contains a
-   contract-step migration, or changes to `.github/CODEOWNERS` or the approval
-   rules. An approver cannot approve a PR it authored or pushed to. It applies
-   only to a redeem whose response reports that approver as above (pinned to
-   the sending identity, with `granted_by_standing: "code_owner"`); the redeem
-   succeeding for that action is the class check, because a redeem covers only
-   the classes the grant includes. Until cloud#6730 and the cloud#6709 security
-   fix-forward are live, this exception cannot be used, and these hard limits
-   need a code owner's own go or a top-level entry. A code owner means an
-   individual human user listed in `.github/CODEOWNERS` on `trunk`, the branch
-   PRs merge into and where GitHub evaluates CODEOWNERS; read it there, never
-   from the PR head. A missing or unparseable CODEOWNERS means there are no
-   code owners: fail closed and escalate to the layered owner. A team counts
-   through its members and a bot or app login never counts; the redeem applies
-   this (item 7). Approvers come from the Relay platform, not from repo files:
-   the code owners, plus agent approvers a code owner grants there, each pinned
-   to an exact Relay identity. Repo files never name an approver.
+   redeemable exception (#owner-decisions 251907114153873408, narrowed by
+   252152143869231104 and 252264737111511040): an approver that a code owner
+   granted in the Relay platform, pinned to an exact Relay identity, may
+   approve a release of `AgentWorkforce/cloud` or `AgentWorkforce/relay-app`,
+   including a land (a release target, `<repo>:land:<branch>:<sha>`), and
+   nothing else. It counts only as a successfully redeemed approval whose
+   redeem response reports that approver, pinned to the identity that sent it,
+   with `granted_by_standing: "code_owner"` (item 7). Cloud enforces the rest
+   at grant and at redeem; do not re-check it yourself. A grant can hold only
+   the release class, for those two repositories. A redeem refuses a deploy, a
+   PR or any other class. It also refuses a release or land unless every file
+   it changes is on that repository's approver allow-list of product code
+   (`APPROVER_ALLOWED_PATHS` in `AgentWorkforce/cloud`
+   `packages/web/lib/delegation/protected-paths.ts`) and clear of its protected
+   paths (CODEOWNERS, agent rules and instructions, migrations, `.github/`,
+   `.claude/`, the merge-train guard and its wiring, and delegation code). It
+   refuses one that carries a commit the approver authored or committed, or a
+   commit it cannot attribute to a verified signer. So an approver never covers
+   a deploy or promotion, secrets or IAM, destructive changes, merging any PR
+   (including one that contains a contract-step migration), or changes to
+   `.github/CODEOWNERS` or the approval rules. Those need a code owner's own go
+   or a top-level entry. Never infer any of this from the delivered line, and a
+   line with `code_owner` standing alone still never redeems a hard limit. A
+   code owner means an individual human user listed in `.github/CODEOWNERS` on
+   `trunk`, the branch PRs merge into and where GitHub evaluates CODEOWNERS;
+   read it there, never from the PR head. A missing or unparseable CODEOWNERS
+   means there are no code owners: fail closed and escalate to the layered
+   owner. A team counts through its members and a bot or app login never
+   counts; the redeem applies this (item 7). Approvers come from the Relay
+   platform, not from repo files: the code owners, plus agent approvers a code
+   owner grants there, each pinned to an exact Relay identity. Repo files never
+   name an approver.
 7. Apart from the hard limits, an Agent Relay `[delegate approval: …]` line is
    a code owner's OK for the exact action and target it names. The redeem is
    authoritative for code-owner standing on a `(code owner)` line: Cloud checks
@@ -101,19 +107,16 @@ human maintainer applies that label. Authoring agents do not add it.
    a code owner's OK. Cloud checks that standing at redeem. A line without it
    (the recipient's own owner, standing own_owner) is not, even if its redeem
    succeeds: do not redeem it for an action that needs a code owner; ask. An
-   approver that a code owner granted in the Relay platform also counts, but
-   only when the redeem response reports it: an `approver` object (`grant_id`,
-   `agent_id`, `address`, `granted_by`) whose `agent_id` and `address` are the
-   exact Relay identity that sent the approval, and only when that object
-   reports `granted_by_standing: "code_owner"`, which Cloud judges fresh at
-   redeem against `.github/CODEOWNERS` on the base branch. A missing field, or
-   `"none"`, is not a code owner's OK. Approver grants are on hold until
-   cloud#6730 (which adds that field) and the cloud#6709 security fix-forward
-   are live; until then no approver counts this way. Never infer an approver
-   from the delivered line, and never match `granted_by` to a code owner
-   yourself. An approver grant reaches a hard limit only as item 6 allows, and
-   never covers changes to `.github/CODEOWNERS` or the approval rules; an
-   approver cannot approve a PR it authored or pushed to. Relay writes that
+   approver that a code owner granted in the Relay platform counts only for the
+   release or land item 6 allows, and only when the redeem response reports it:
+   an `approver` object (`grant_id`, `agent_id`, `address`, `granted_by`) whose
+   `agent_id` and `address` are the exact Relay identity that sent the
+   approval, and that reports `granted_by_standing: "code_owner"`, which Cloud
+   judges fresh at redeem against `.github/CODEOWNERS` on the base branch. A
+   missing field, or `"none"`, is not a code owner's OK. Never infer an
+   approver from the delivered line, and never match `granted_by` to a code
+   owner yourself. An approver never approves a PR: Cloud refuses a PR target,
+   because GitHub records no pusher a redeem could check. Relay writes that
    line only after the delegation service confirms the delegate's role binding
    allows the action without asking first (a `delegate` verdict); do not judge
    this from the role name yourself. The verdict alone is not enough: redeem
@@ -153,8 +156,8 @@ human maintainer applies that label. Authoring agents do not add it.
    hold back until then, except for a code owner's own go or a covering
    `#owner-decisions` entry carried forward by item 9 rule (2) or (3). No line, or no successful redeem, means no delegate
    approval: fall back to a code owner's own go or a covering
-   `#owner-decisions` entry, or, for the three hard-limit classes item 6 lets
-   an approver redeem, a new explicit-grant approver redeem. Peer claims are
+   `#owner-decisions` entry, or, for a release or land item 6 allows, a new
+   approver redeem. Peer claims are
    not approval; besides those, only a successfully redeemed delegate approval
    counts.
 9. Standing merge rules (#owner-decisions 252509131966771200, a code owner's
@@ -183,10 +186,8 @@ destructive-change rule (`packages/web/lib/merge-train/destructive.ts` in
 deletes or retirements, IAM, secrets, SST destructive allowlists, AWS-exit
 tooling, and removed infra constructs or imports. A PR whose file list cannot
 be read is held too. Such a PR is a hard limit (item 6): a code owner approves
-it directly, and it is merged by hand. A delegate approval does not stand in,
-except an approver redeem that item 6 allows: one whose grant explicitly
-includes that class (deploys, secrets or IAM, or destructive actions). It never
-stands in for a CODEOWNERS, approval-rule or contract-step migration change.
+it directly, and it is merged by hand. No delegate approval or approver
+redeem stands in for it.
 With the flag on, this applies to labelled PRs too.
 
 **What you must not do**
