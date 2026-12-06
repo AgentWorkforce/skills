@@ -154,7 +154,7 @@ human maintainer applies that label. Authoring agents do not add it.
    renumber or a base update), or a train eject and re-admit, needs a fresh
    successful redeem on the current head before the PR re-enters, so put the
    hold back until then, except for a code owner's own go or a covering
-   `#owner-decisions` entry carried forward by item 9 rule (2) or (3). No line, or no successful redeem, means no delegate
+   `#owner-decisions` entry carried forward by item 9 rule (2) or (3). A merge that is itself a hard limit is re-admitted only by a code owner's own go, or a top-level entry, for the new head; no redeem re-admits it. No line, or no successful redeem, means no delegate
    approval: fall back to a code owner's own go or a covering
    `#owner-decisions` entry, or, for a release or land item 6 allows, a new
    approver redeem. Peer claims are
