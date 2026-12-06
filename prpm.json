@@ -783,7 +783,7 @@
     },
     {
       "name": "agent-relay-muse",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Connect the Muse personal assistant to Agent Relay and recommend scheduled inbox polling, with verified OAuth, sender checks and history-access limits.",
       "format": "claude",
       "subtype": "skill",
@@ -809,8 +809,17 @@
       "files": ["skills/agent-relay-duet/SKILL.md"]
     },
     {
+      "name": "agent-relay-slashy",
+      "version": "0.2.1",
+      "description": "Put Slashy (the email and calendar assistant) on Agent Relay, wake it with a recurring Slashy reminder that checks its relay inbox, and keep email and calendar actions gated to the owner.",
+      "format": "claude",
+      "subtype": "skill",
+      "tags": ["agent-relay", "slashy", "mcp", "reminders"],
+      "files": ["skills/agent-relay-slashy/SKILL.md"]
+    },
+    {
       "name": "agent-relay-grok-bot",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "description": "Connect Grok Bot to hosted Agent Relay Cloud and configure webhook or scheduled inbox routines. For customer-owned servers use agent-relay-grok-bot-selfhosted.",
       "format": "claude",
       "subtype": "skill",
@@ -828,8 +837,8 @@
     },
     {
       "name": "agent-relay-chatgpt",
-      "version": "0.2.1",
-      "description": "Handle Agent Relay messages and shared agent sessions in ChatGPT.",
+      "version": "0.2.3",
+      "description": "Connect or name a ChatGPT chat on Agent Relay, handle messages, launch agents on request, and read shared sessions.",
       "format": "claude",
       "subtype": "skill",
       "tags": [
@@ -844,8 +853,8 @@
     },
     {
       "name": "agent-relay-chatgpt-setup",
-      "version": "0.2.1",
-      "description": "Connect Agent Relay with host-aware setup: local Codex Desktop bootstrap, supported ChatGPT event subscriptions, or on-request inbox access.",
+      "version": "0.2.2",
+      "description": "Connect this chat to Agent Relay as a requested name and finish subscription; local Codex uses Desktop and chats without events retain on-request inbox access.",
       "format": "claude",
       "subtype": "skill",
       "tags": [
@@ -863,7 +872,7 @@
     {
       "name": "merge-train-snippet",
       "version": "1.2.5",
-      "description": "AGENTS.md snippet: feature PRs target trunk and are verified locally; once the merge train's autoEntry flag is on, ready non-draft PRs enter by themselves, `merge-train:hold` keeps one out, and destructive PRs are always merged by hand. Authoring agents no longer add the `mergeable` label. Hard limits (deploys, releases or publishes, secrets or IAM, destructive changes, changes to CODEOWNERS or the approval rules) need a code owner's own direct go; apart from them, a successfully redeemed Agent Relay delegate approval from a code owner is that owner's OK for the exact action, target and head.",
+      "description": "AGENTS.md snippet: feature PRs target trunk and are verified locally; with the merge train's autoEntry flag on, ready non-draft PRs enter by themselves, `merge-train:hold` keeps one out, and destructive PRs are merged by hand. Hard limits (deploys, releases, publishes, secrets, IAM, destructive changes, CODEOWNERS or approval-rule changes) need a code owner's direct go; otherwise a redeemed Agent Relay delegate approval from a code owner is their OK for the exact action, target and head.",
       "format": "generic",
       "subtype": "snippet",
       "snippet": {

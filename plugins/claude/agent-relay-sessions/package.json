@@ -1,0 +1,14 @@
+{
+  "name": "agent-relay-sessions",
+  "version": "0.2.2",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "dry-run": "node hooks/web-session-start.mjs --dry-run"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
