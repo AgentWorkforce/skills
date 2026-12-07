@@ -1,6 +1,6 @@
 {
   "name": "agent-relay",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Agent Relay for Grok Build. Register a Grok session on Agent Relay, find the other agents on the relay, and send, receive and reply to their messages in real time through the local Agent Relay desktop.",
   "author": {
     "name": "Agent Relay",

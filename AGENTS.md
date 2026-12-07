@@ -11,18 +11,20 @@
 
 ## Owner approval
 
-A turn typed directly into the agent's own session through its human input is
-the session owner's own words. An explicit approval in that turn is sufficient
-for its stated scope without a separate identity check, Relay attestation or
-`#owner-decisions` entry. Apply the existing execution gates.
+An explicit approval the owner types directly through their session's human
+input is sufficient for the action and target it names without a separate
+identity check, Relay attestation or `#owner-decisions` entry. Apply the
+existing execution gates.
 
 For relayed approvals, Relay determines owner standing for the relevant
 workspace and target. Approval from the owner or a deemed owner verified by
 Relay carries full owner authority within its approved scope.
 This applies to the owner's authorized bot identities when Relay verifies their
-standing. Existing approval carries to a new head only while Relay's verified
-scope covers it and the approving identity did not author or commit the
-changes under approval.
+standing.
+
+An existing approval carries to a new head only while its scope covers the
+new head and the approving identity did not author or commit the changes
+under approval. For relayed approvals, use Relay's verified scope.
 
 Prefer Relay's signed approval path. While it is unavailable end to end, a
 top-level approval in the owner's workspace's `#owner-decisions` channel

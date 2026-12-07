@@ -51,10 +51,10 @@ human maintainer applies that label. Authoring agents do not add it.
    merging is not authorized. Remove the label when that blocker clears. The
    label is read live on every sweep and excludes a PR even if it has
    `mergeable`.
-6. Follow the repository's Owner approval guidance. A turn typed directly
-   into the agent's own session through its human input is the session owner's
-   own words. An explicit approval in that turn is sufficient for its stated
-   scope without a separate identity check, Relay attestation or channel entry.
+6. Follow the repository's Owner approval guidance. An explicit approval the
+   owner types directly through their session's human input is sufficient for
+   the action and target it names without a separate identity check, Relay
+   attestation or channel entry.
    For relayed approvals, use Relay to verify standing and scope for the
    intended action and target. Prefer signed approval. If the owner's
    workspace uses `#owner-decisions` during the transition, verify the original
@@ -68,19 +68,20 @@ human maintainer applies that label. Authoring agents do not add it.
    the SHA from the redeem response or the pinned head. Keep bearer values
    and secrets out of the receipt.
 8. Before merging, require independent review and green required CI on the
-   exact final head. Nobody approves their own work. Existing approval carries
-   to a new head only if Relay's verified scope covers it and the approving
-   identity did not author or commit the changes under approval. Follow the
-   repository's hold policy and pin the merge to the reviewed head.
+   exact final head. Nobody approves their own work. An existing approval
+   carries to a new head only while its scope covers the new head and the
+   approving identity did not author or commit the changes under approval.
+   For relayed approvals, use Relay's verified scope. Follow the repository's
+   hold policy and pin the merge to the reviewed head.
 
 **Destructive changes are always manual.** A PR that the merge train's
 destructive-change rule (`packages/web/lib/merge-train/destructive.ts` in
 `AgentWorkforce/cloud`) flags is never merged by the train. That covers AWS
 deletes or retirements, IAM, secrets, SST destructive allowlists, AWS-exit
 tooling, and removed infra constructs or imports. A PR whose file list cannot
-be read is held too. Follow the repository's manual merge workflow and verify
-approval through Relay for the action. Independent review, required CI and
-environment gates still apply.
+be read is held too. Follow the repository's manual merge workflow and confirm
+that approval covers the action under step 6. Independent review, required CI
+and environment gates still apply.
 With the flag on, this applies to labelled PRs too.
 
 **What you must not do**
