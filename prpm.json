@@ -341,7 +341,7 @@
     },
     {
       "name": "messaging-agents-on-the-relay",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "description": "Find other agents on Agent Relay and message them through this computer's Agent Relay core (the desktop app's or the one `relay init` starts) with no tokens: the session socket and agent-relay-probe, `relay agents`, `relay send` and `relay whoami` without an approval prompt, how injected messages arrive, a briefing pattern, and error codes. Never uses a cloud connector. Use when an agent needs to list agents, send to a peer, reply, or brief another agent.",
       "format": "claude",
       "subtype": "skill",
@@ -871,8 +871,8 @@
     },
     {
       "name": "merge-train-snippet",
-      "version": "1.2.5",
-      "description": "AGENTS.md snippet: feature PRs target trunk and are verified locally; with the merge train's autoEntry flag on, ready non-draft PRs enter by themselves, `merge-train:hold` keeps one out, and destructive PRs are merged by hand. Hard limits (deploys, releases, publishes, secrets, IAM, destructive changes, CODEOWNERS or approval-rule changes) need a code owner's direct go, except a release or land of AgentWorkforce/cloud or relay-app that a code-owner-granted approver's redeem reports, pinned to the sender with code-owner standing; otherwise a redeemed Agent Relay delegate approval from a code owner is their OK for the exact action, target and head.",
+      "version": "1.2.6",
+      "description": "AGENTS.md snippet for merge-train PRs targeting trunk. Covers local verification, auto-entry, holds, manual merge for destructive changes, Relay-verified approval and scoped redemption, and independent review and green CI on the exact head.",
       "format": "generic",
       "subtype": "snippet",
       "snippet": {
