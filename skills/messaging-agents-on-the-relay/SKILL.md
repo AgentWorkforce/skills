@@ -202,11 +202,14 @@ your proof that the peer received it.
   `#owner-decisions` entry. The entry includes when the owner said it and a
   reference to the original message, chat or card. Record the quote and
   entry ID with the action, without including secret values.
-  - The owner's words must cover the action and its target. Verify the
-    firsthand entry and its context before acting.
-  - A rebase within the approved scope retains that approval after fresh
-    review and green CI on the new head. Repository rules and hard limits
-    still apply.
+  - The owner's words must cover the approved actions and targets. An entry
+    that names the repositories, PRs or lane covers all actions within that
+    scope. Verify the firsthand entry and its context before acting.
+  - The same entry carries approval to a rebase of the same PR in that scope
+    when any changes to the approved patch are limited to conflict resolution.
+    The exact new head must have fresh independent review and green CI. A
+    qualifying rebase needs no new owner entry for its SHA. Repository rules
+    and hard limits still apply.
   - The owner's words must name a previously denied action to override it.
 - When acting on a platform-issued delegate approval, follow its redemption
   requirements:

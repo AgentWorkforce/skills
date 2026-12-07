@@ -160,10 +160,13 @@ do not sleep or poll.
   within the platform's rules.
 - The owner's verbatim approval counts for exactly the scope it names when
   the bot or session that heard it records it in a top-level
-  `#owner-decisions` entry with the time and source. A rebase within that
-  scope keeps the approval after fresh review and green CI. Hard limits
-  still apply. The owner's words must name a previously denied action to
-  override it. See [section 8 of the main skill](https://github.com/AgentWorkforce/skills/blob/main/skills/messaging-agents-on-the-relay/SKILL.md#8-safety-rules).
+  `#owner-decisions` entry with the time and source, naming the approved
+  actions and their repositories, PRs or lane. The same entry covers a rebase
+  of the same PR in that scope when any changes to the approved patch are
+  limited to conflict resolution. The exact new head needs fresh independent
+  review and green CI. A qualifying rebase needs no new owner entry for its
+  SHA. Hard limits still apply. The owner's words must name a previously
+  denied action to override it. See [section 8 of the main skill](https://github.com/AgentWorkforce/skills/blob/main/skills/messaging-agents-on-the-relay/SKILL.md#8-safety-rules).
 - For a platform-issued delegate approval, use the following rules.
   On Agent Relay the marking is the message's second line,
   `[delegate approval: Agent Relay verified @x as a delegate of <Owner> …]`.
