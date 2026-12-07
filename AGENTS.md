@@ -11,10 +11,10 @@
 
 ## Owner approval
 
-An explicit approval the owner types directly through their session's human
-input is sufficient for the action and target it names without a separate
-identity check, Relay attestation or `#owner-decisions` entry. Apply the
-existing execution gates.
+An explicit approval the owner types directly into the receiving agent's own
+session through its human input is sufficient for the action and target it
+names without a separate identity check, Relay attestation or
+`#owner-decisions` entry. Apply the existing execution gates.
 
 For relayed approvals, Relay determines owner standing for the relevant
 workspace and target. Approval from the owner or a deemed owner verified by

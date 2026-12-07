@@ -52,9 +52,9 @@ human maintainer applies that label. Authoring agents do not add it.
    label is read live on every sweep and excludes a PR even if it has
    `mergeable`.
 6. Follow the repository's Owner approval guidance. An explicit approval the
-   owner types directly through their session's human input is sufficient for
-   the action and target it names without a separate identity check, Relay
-   attestation or channel entry.
+   owner types directly into the receiving agent's own session through its
+   human input is sufficient for the action and target it names without a
+   separate identity check, Relay attestation or channel entry.
    For relayed approvals, use Relay to verify standing and scope for the
    intended action and target. Prefer signed approval. If the owner's
    workspace uses `#owner-decisions` during the transition, verify the original
