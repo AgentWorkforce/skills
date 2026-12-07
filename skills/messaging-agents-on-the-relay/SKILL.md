@@ -200,8 +200,9 @@ your proof that the peer received it.
   Relay verifies as having the owner's standing, including the owner's
   authorized bot identities, carries full authority within the verified scope.
   Existing approval carries to a new head only while Relay's verified scope
-  covers it. Before merging, require independent review and green CI on the
-  exact head. Nobody approves their own work.
+  covers it and the approving identity did not author or commit the
+  changes under approval. Before merging, require independent review and
+  green CI on the exact head. Nobody approves their own work.
 - Prefer signed Relay approvals. In workspaces using `#owner-decisions`
   during the transition, read the original top-level approval in the owner's
   workspace and verify through Relay that its sender is the owner, the owner's
@@ -224,6 +225,9 @@ your proof that the peer received it.
     A successful redeem authorizes its listed action, subject to its gates.
     `condition_unmet` means wait and try again before the approval expires.
     Any other refusal means stop and report.
+    After successful redemption, record an audit receipt with the
+    `<!-- delegate-redeem-receipt -->` marker, approval ID, action, target, head SHA
+    when applicable and timestamp. Keep bearer values and secrets out of the receipt.
   - When you merge, pass the `checked.head_sha` from the redeem answer as the
     merge's expected head, so a later push makes the merge fail.
   - A delegate's `approve <ref>` or `deny <ref>` for a pending permission

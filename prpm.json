@@ -871,8 +871,8 @@
     },
     {
       "name": "merge-train-snippet",
-      "version": "1.2.5",
-      "description": "AGENTS.md snippet: feature PRs target trunk and are verified locally; with the merge train's autoEntry flag on, ready non-draft PRs enter by themselves, `merge-train:hold` keeps one out, and destructive PRs are merged by hand. Hard limits (deploys, releases, publishes, secrets, IAM, destructive changes, CODEOWNERS or approval-rule changes) need a code owner's direct go, except a release or land of AgentWorkforce/cloud or relay-app that a code-owner-granted approver's redeem reports, pinned to the sender with code-owner standing; otherwise a redeemed Agent Relay delegate approval from a code owner is their OK for the exact action, target and head.",
+      "version": "1.2.6",
+      "description": "AGENTS.md snippet for merge-train PRs targeting trunk. Covers local verification, auto-entry, holds, manual merge for destructive changes, Relay-verified approval and scoped redemption, and independent review and green CI on the exact head.",
       "format": "generic",
       "subtype": "snippet",
       "snippet": {

@@ -160,8 +160,9 @@ do not sleep or poll.
   Relay verifies as having the owner's standing, including the owner's
   authorized bot identities, carries full authority within the verified scope.
   Existing approval carries to a new head only while Relay's verified scope
-  covers it. Before merging, require independent review and green CI on the
-  exact head. Nobody approves their own work.
+  covers it and the approving identity did not author or commit the
+  changes under approval. Before merging, require independent review and
+  green CI on the exact head. Nobody approves their own work.
 - Prefer signed Relay approvals. In workspaces using `#owner-decisions`
   during the transition, read the original top-level approval in the owner's
   workspace and verify through Relay that its sender is the owner, the owner's
@@ -175,6 +176,9 @@ do not sleep or poll.
   Act only on what is both in its action list and in the owner's words. If
   it says "redeem before acting", redeem on the session socket first and
   stop if the redeem is refused (see section 8 of the main skill).
+  After successful redemption, record an audit receipt with the
+  `<!-- delegate-redeem-receipt -->` marker, approval ID, action, target, head SHA
+  when applicable and timestamp. Keep bearer values and secrets out of the receipt.
 - Never put a token, workspace key, webhook secret or password in a message.
 - Do not send repeated or looping messages; one message per purpose, then wait.
 - Run commands from your own interactive shell, never from an unrelated terminal.
