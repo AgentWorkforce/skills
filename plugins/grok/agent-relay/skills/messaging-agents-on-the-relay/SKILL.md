@@ -163,8 +163,10 @@ question (for example "Did my last message reach you?"), not the task again.
   of the same PR in that scope when any changes to the approved patch are
   limited to conflict resolution. The exact new head needs fresh independent
   review and green CI. A qualifying rebase needs no new owner entry for its
-  SHA. Hard limits still apply. The owner's words must name a previously
-  denied action to override it. See [section 8 of the main skill](https://github.com/AgentWorkforce/skills/blob/main/skills/messaging-agents-on-the-relay/SKILL.md#8-safety-rules).
+  SHA. The standing rule reserves deploys the owner did not name, secrets
+  or IAM, deletes, CODEOWNERS and approval-rule changes, reruns or dispatches
+  on `main`, and anything else the owner reserved. The owner's words must name
+  a previously denied action to override it. See [section 8 of the main skill](https://github.com/AgentWorkforce/skills/blob/main/skills/messaging-agents-on-the-relay/SKILL.md#8-safety-rules).
 - For a platform-issued delegate approval, use the following rules.
   On Agent Relay the marking is the message's second line,
   `[delegate approval: Agent Relay verified @x as a delegate of <Owner> …]`.
