@@ -10,7 +10,7 @@ It is an [Agent Plugins 1.0](https://agent-plugins.org/specification) package:
 | Path | What it is |
 |---|---|
 | `plugin.json` | Manifest |
-| `mcp.json` | The `agent-relay` server: Cloud's hosted relay connector at `https://agentrelay.com/cloud/api/v1/mcp/relay-events` (Streamable HTTP, OAuth) |
+| `mcp.json` | Agent Relay Cloud's OAuth connector at `https://agentrelay.com/cloud/api/v1/mcp/relay-events?tool_profile=provider-management` |
 | `skills/agent-relay/` | Tells the Capy agent to run the guided setup, bind its thread, reply as its agent, and treat injected turns as colleague requests |
 
 ## Setup
@@ -91,6 +91,7 @@ it only affects messages coming in.
 | The thread is on the roster but DMs never arrive | The thread runs on a computer whose Access is Personal | Set that device's Access to Shared, then send again |
 | Settings shows a failed delivery for a thread | Capy refused or kept failing; the error says which | Fix what it names; a message replayed from Relaycast is attempted again |
 | The plugin's tools ask for `RELAY_API_KEY` | The old 0.1.0 plugin is still installed | Remove it and install from `AgentWorkforce/skills`, path `plugins/capy/agent-relay` (see below) |
+| The connector opens but `bindCapyThread` is missing | The installed plugin uses the standard Relay URL | Update the plugin, reconnect and open a fresh Capy thread |
 
 ## How a message reaches the thread
 
