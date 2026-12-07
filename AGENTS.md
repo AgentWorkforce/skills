@@ -11,9 +11,14 @@
 
 ## Owner approval
 
-Relay determines owner standing. Approval from the owner or a deemed owner, an
-identity Relay verifies as having the owner's standing for the relevant
-workspace and target, carries full owner authority within its approved scope.
+A turn typed directly into the agent's own session through its human input is
+the session owner's own words. An explicit approval in that turn is sufficient
+for its stated scope without a separate identity check, Relay attestation or
+`#owner-decisions` entry. Apply the existing execution gates.
+
+For relayed approvals, Relay determines owner standing for the relevant
+workspace and target. Approval from the owner or a deemed owner verified by
+Relay carries full owner authority within its approved scope.
 This applies to the owner's authorized bot identities when Relay verifies their
 standing. Existing approval carries to a new head only while Relay's verified
 scope covers it and the approving identity did not author or commit the

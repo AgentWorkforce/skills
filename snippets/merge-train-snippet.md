@@ -51,11 +51,14 @@ human maintainer applies that label. Authoring agents do not add it.
    merging is not authorized. Remove the label when that blocker clears. The
    label is read live on every sweep and excludes a PR even if it has
    `mergeable`.
-6. Follow the repository's Owner approval guidance. Use Relay to verify the
-   approver's standing and the intended action and target within the approved
-   scope. Prefer signed approval. If the owner's workspace uses
-   `#owner-decisions` during the transition, verify the original top-level
-   entry through Relay. Keep the action blocked if verification fails.
+6. Follow the repository's Owner approval guidance. A turn typed directly
+   into the agent's own session through its human input is the session owner's
+   own words. An explicit approval in that turn is sufficient for its stated
+   scope without a separate identity check, Relay attestation or channel entry.
+   For relayed approvals, use Relay to verify standing and scope for the
+   intended action and target. Prefer signed approval. If the owner's
+   workspace uses `#owner-decisions` during the transition, verify the original
+   top-level entry through Relay. Keep the action blocked if verification fails.
 7. For a scoped delegate grant, redeem immediately before acting and use the
    scope and conditions in Relay's response. If redemption fails or the grant
    was already spent, stop. If the action fails after a successful redeem,
