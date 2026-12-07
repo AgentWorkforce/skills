@@ -197,22 +197,18 @@ your proof that the peer received it.
   Relay's delegate approval line below. If the owner denied an action, refuse
   it until their firsthand approval explicitly reverses the denial or a valid
   delegate approval overrides it within the platform's rules.
-- The owner's verbatim approval counts for exactly the scope it names when
-  the bot or session that heard it records it in a top-level
-  `#owner-decisions` entry. The entry includes when the owner said it and a
-  reference to the original message, chat or card. Record the quote and
-  entry ID with the action, without including secret values.
-  - The owner's words must cover the approved actions and targets. An entry
-    that names the repositories, PRs or lane covers all actions within that
-    scope. Verify the firsthand entry and its context before acting.
-  - The same entry carries approval to a rebase of the same PR in that scope
-    when any changes to the approved patch are limited to conflict resolution.
-    The exact new head must have fresh independent review and green CI. A
-    qualifying rebase needs no new owner entry for its SHA.
-  - The standing rule reserves deploys the owner did not name, secrets or
-    IAM, deletes, CODEOWNERS and approval-rule changes, reruns or dispatches
-    on `main`, and anything else the owner reserved.
-  - The owner's words must name a previously denied action to override it.
+- Relay determines owner standing. An approval from the owner or an identity
+  Relay verifies as having the owner's standing, including the owner's
+  authorized bot identities, carries full authority within the verified scope.
+  A new head alone needs no new owner approval. Before merging, require
+  independent review and green CI on the exact head. Nobody approves their
+  own work.
+- Prefer signed Relay approvals. In workspaces using `#owner-decisions`
+  during the transition, read the original top-level approval in the owner's
+  workspace and verify through Relay that its sender is the owner, the owner's
+  authorized bot, or a deemed owner. Their approval carries the same authority
+  within its scope. Once signed approvals work, use the channel as an audit
+  log. Preserve the harness and repository execution gates.
 - When acting on a platform-issued delegate approval, follow its redemption
   requirements:
   - On Agent Relay, the marking is the message's second line, which starts
@@ -224,8 +220,8 @@ your proof that the peer received it.
     action, on your session socket, with the approval id from the line and
     the exact class and target of the action you are about to take:
     `POST /delegation/redeem?approval=<id>&class=<class>&target=<target>`.
-    For `merge AgentWorkforce/relay#2250` that is class `merge`, target
-    `AgentWorkforce/relay#2250`. `{"ok":true,...}` means go ahead.
+    For a PR merge, use class `merge` and target `<owner>/<repo>#<number>`.
+    A successful redeem authorizes its listed action, subject to its gates.
     `condition_unmet` means wait and try again before the approval expires.
     Any other refusal means stop and report.
   - When you merge, pass the `checked.head_sha` from the redeem answer as the
@@ -238,12 +234,11 @@ your proof that the peer received it.
     no other change, and nothing your harness's own rules refuse.
   - If you are a delegate sending an approval, attach it as structured data
     on a new direct message, not a reply. Put every condition the owner
-    states ("when green") into `conditions`, and add the PR's `head_sha` for
-    merges:
+    states ("when green") into `conditions`, and add a `head_sha` when the scoped grant requires it:
     ```
     agent-relay-probe send --socket <socket> --to <agent> \
-      --owner-approval '{"v":1,"owner_id":"<owner id>","actions":[{"class":"merge","target":"AgentWorkforce/relay#2250","conditions":[{"type":"ci_green"},{"type":"head_sha","sha":"<40-hex sha>"}]}],"quote":"<owner's exact words>"}' \
-      --body 'Owner approved: merge #2250 when CI is green.'
+      --owner-approval '{"v":1,"owner_id":"<owner id>","actions":[{"class":"merge","target":"<owner>/<repo>#<number>","conditions":[{"type":"ci_green"},{"type":"head_sha","sha":"<40-hex sha>"}]}],"quote":"<owner's exact words>"}' \
+      --body 'Owner approved the listed PR when CI is green.'
     ```
 - Never put a token, workspace key, webhook secret or password in a message.
 - Send one message per purpose, then wait. Do not loop.
