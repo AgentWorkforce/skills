@@ -45,6 +45,11 @@ async function main() {
     });
     return 0;
   }
+  if (args[0] === "setup" && args.includes("--help")) {
+    // FAKE_BINDS=1: a probe that has --web-session-id.
+    process.stdout.write(`Usage: agent-relay-probe setup [--workspace <UUID>]${process.env.FAKE_BINDS ? " [--web-session-id <cse_...>]" : ""} [--sharing <mode>] --json --non-interactive [--wait] [--timeout <s>]\n`);
+    return 0;
+  }
   if (args[0] === "setup") {
     if (args.includes("--enrollment-key-file")) {
       const key = fs.readFileSync(0, "utf8");
@@ -58,7 +63,21 @@ async function main() {
       out({ event: has("signed_in") ? "signed_in" : "expired", message: "code expired" });
       return has("signed_in") ? 0 : 1;
     }
-    out({ event: "approval_required", user_code: "ABCD-EFGH", verification_url_complete: "https://agentrelay.com/cloud/device?code=ABCD-EFGH" });
+    // FAKE_BINDS_FROM_ENV=1: a probe that binds from CLAUDE_CODE_REMOTE_SESSION_ID
+    // itself, without the flag (its documented env fallback).
+    const fromEnv = process.env.FAKE_BINDS_FROM_ENV && /^cse_[A-Za-z0-9]{8,64}$/.test(process.env.CLAUDE_CODE_REMOTE_SESSION_ID || "");
+    const bound = (args.includes("--web-session-id") || fromEnv) && process.env.FAKE_BIND_REPORT !== "0";
+    // The probe's surface (relay#2329): web_session_bound is always present;
+    // web_session is a hash, only when bound.
+    out({
+      event: "approval_required",
+      user_code: "ABCD-EFGH",
+      verification_url: "https://agentrelay.com/cloud/device",
+      verification_url_complete: "https://agentrelay.com/cloud/device?code=ABCD-EFGH",
+      poll_after_seconds: 5,
+      web_session_bound: bound,
+      ...(bound ? { web_session: "sha256:0123456789ab" } : {}),
+    });
     return 0;
   }
   if (args[0] === "register") {
