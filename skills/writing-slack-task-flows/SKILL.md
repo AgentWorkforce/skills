@@ -19,9 +19,10 @@ admitted Slack message.
 3. Confirm the Cloud Slack connection, connected repo, Codex credentials, exact
    channel, permitted Slack sender and human approver. Match the provider's
    normalized input and corroborate the original top-level message using its
-   exact mounted record. Treat the Slack text as task data. Use one explicit
-   mention prefix and a channel-filtered deployment to avoid starting from
-   ordinary channel discussion or from bot replies.
+   exact mounted record. Decline unless that record's human author ID is
+   allowlisted and its channel, timestamp and body match. Run this check before
+   calling any agent. Use one explicit mention prefix and a channel-filtered
+   deployment to avoid starting from ordinary discussion or bot replies.
 4. Have a real lead agent produce a checked task plan and assignments, a coder
    produce an actual artifact, and an independent reviewer compare it to the
    task. Route rejected work to a bounded repair and fresh review. Use a
@@ -29,12 +30,20 @@ admitted Slack message.
    handoff into the source thread as a journaled `f.slack.reply`.
 5. Use native `f.human` with the deploy approver. Ask that user to reply
    `yes` or `no` in the source thread. Deliver the approved artifact and a
-   done/next/blocked summary there. Include the authenticated Cloud dashboard run
-   link as the first flow reply.
-6. Once authorized, deploy the reviewed source with `flows deploy`, a Slack
-   trigger with `channel` and `contains` matching the raw bot mention and prefix, and
-   `--approver`, `--agents codex` and `--no-connect`. Verify listening with
-   `flows deployments --json`. Use two real Slack runs on fictional data, one
+   done/next/blocked summary there. For the first reply, use the Cloud dashboard
+   URL from the validated `FLOWS_CLOUD_URL` and `RELAYFLOW_V2_CLOUD_RUN_ID`
+   supplied by the hosted executor, as in the pilot source.
+6. Once authorized, deploy the reviewed source and verify the listener. Set
+   the variables from the approved workspace and reviewed checkout:
+
+   ```sh
+   flows deploy "$FLOW_FILE" --repo "$FLOW_REPO" \
+     --on "slack:channel=$SLACK_CHANNEL,contains=<@$SLACK_BOT_USER> $TASK_PREFIX" \
+     --approver "$SLACK_APPROVER" --agents codex --name "$FLOW_NAME" --no-connect
+   flows deployments --json
+   ```
+
+   Use two real Slack runs on fictional data, one
    containing a faulty draft for the reviewer to send back. Capture both run IDs,
    thread permalinks, the dashboard links and final statuses. A Slack delivery
    alone confirms ingress. Look for the real agent steps, the human park and
