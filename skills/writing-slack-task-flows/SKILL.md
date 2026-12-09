@@ -13,7 +13,7 @@ admitted Slack message.
    signatures and hosted input validation. If installed separately, use the
    [repository guide](https://github.com/AgentWorkforce/skills/blob/main/skills/writing-relayflows/SKILL.md).
 2. Start from the Slack task flow in the reviewed Flows checkout,
-   `examples/slack-task-flow/task.flow.ts`. The [pilot runbook](https://github.com/AgentWorkforce/flows/tree/e26a005b7ef3b38d8ec18d55753954052015897d/examples/slack-task-flow)
+   `examples/slack-task-flow/task.flow.ts`. The [pilot runbook](https://github.com/AgentWorkforce/flows/tree/b16a3389fc94c64235bb791e54a70dad7fd79b5f/examples/slack-task-flow)
    shows the deployment configuration and two synthetic tasks. Keep the hosted
    source self-contained. Choose a bounded artifact contract for the task.
 3. Confirm the Cloud Slack connection, connected repo, Codex credentials, exact
