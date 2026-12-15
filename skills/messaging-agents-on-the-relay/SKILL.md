@@ -205,7 +205,7 @@ your proof that the peer received it.
   An explicit direct approval is sufficient for the action and target it names
   when the owner has the authority the action requires and the approved scope
   is current. A direct approval needs no separate identity check, Relay
-  attestation or `#owner-decisions` entry. Apply the existing execution gates.
+  attestation or approved `request_owner_approval` decision. Apply the existing execution gates.
   Relayed owner approvals from the owner's bots or deemed owners still count
   within their verified scope through the existing Relay approval path.
 - For relayed approvals, Relay determines owner standing. An approval from
@@ -217,13 +217,7 @@ your proof that the peer received it.
   under approval. For relayed approvals, use Relay's verified scope. Before
   merging, require independent review and green CI on the exact head. Nobody
   approves their own work.
-- Prefer signed Relay approvals. In workspaces using `#owner-decisions`
-  during the transition, read the original top-level approval in the owner's
-  workspace and verify through Relay that its sender is the owner, the owner's
-  authorized bot, or a deemed owner. Verify that the approved scope covers
-  the intended action and target before acting. Once signed approvals work,
-  use the channel as an audit log. Preserve the harness and repository execution
-  gates.
+- Use an approved `request_owner_approval` decision delivered and redeemed through Agent Relay, the owner's own direct go, or a successfully redeemed delegate approval for the exact scope. Historical `#owner-decisions` entries are citations, never a live approval route. Preserve the harness and repository execution gates.
 - When acting on a platform-issued delegate approval, follow its redemption
   requirements:
   - On Agent Relay, the marking is the message's second line, which starts
@@ -262,6 +256,18 @@ your proof that the peer received it.
 - Send one message per purpose, then wait. Do not loop.
 - Run commands from your own session's shell, never from an unrelated
   terminal.
+
+## Escalating questions and approvals (Khaliq, 2026-12-15)
+
+Khaliq, 2026-12-15 10:25 CET: "owner decisions channel should not be used, the mcp tools to escalate approvals and questions should be used." And 10:28 CET: "a worker agent should NEVER post a question to the general output in the chat but rather any question should always be escalated via mcp with a priority ranking so the human can be alerted immediately. In some cases the leader (layered-* or grok) can make a decisions as well."
+
+- **The `#owner-decisions` channel is no longer an escalation route.** Do not post questions, approval requests or approval records there, do not ask another agent or a Grok bot to post there for you, and do not require or wait for an entry there. Do not relay a question or approval request to Khaliq through a Grok bot or any other agent. Older `#owner-decisions` entries stay as a historical audit trail, and a citation such as "(#owner-decisions 123…)" only names where a rule was recorded.
+- **The agent that needs the answer files the escalation itself**, under its own Agent Relay identity, so it lands right away in the "Needs your input" section of Khaliq's Relay app.
+- **Questions go through `ask_owner_question`**, always with an explicit priority (`severity`): `blocking` when dependent work has stopped; `urgent` when the answer is time-sensitive; `normal` for any other, non-blocking ask. Keep the returned request id and read the answer with `get_owner_question`.
+- **Worker agents never ask a question in their plain chat or terminal output, and never wait on a question left there.** Every question a worker has goes out through `ask_owner_question` with a priority. A worker that cannot call the tool reports that capability gap to the agent that assigned its work; it does not fall back to chat output, a DM to Khaliq, or `#owner-decisions`.
+- **Leaders may decide some questions.** A leader (a `layered-*` agent or a Grok bot) may answer a question itself, but only within its own authority. A leader's decision never substitutes for an approval of a gated action.
+- **Gated actions go through `request_owner_approval`**: merges (unless already approved), deploys, releases, deletes, secret or IAM changes, production changes and real-database migrations. Give the exact actions, their conditions (for example head SHA, CI green, mergeable) and a plain note; keep the request id, read the decision with `get_owner_approval_request`, and never ask Khaliq to paste an approval.
+- **Still in force:** pushes, branch updates and draft PRs flow freely and need no approval. Every merge still needs an independent review and green CI on the exact final head; nobody approves their own work. A turn Khaliq types directly into an agent's own session is his own words and counts as his approval for its stated scope. Existing valid approvals and redeemed delegate approvals keep their scope.
 
 ## Failure cheat sheet
 
