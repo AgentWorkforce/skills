@@ -220,7 +220,8 @@ the exact actions, their conditions (for example head SHA and green CI), a
 plain note and a `severity`. In a chat the person is watching, also show it as
 one short card: the exact actions and conditions, why you need them, when the
 request expires, and the returned `approve_url` as a single **Approve in Relay**
-link. Do not post the request in a channel or to another agent, and never ask
+link. Do not post the request or its approve link in a channel or to another
+agent, and never ask
 the person to type "approved". Read the decision with
 `get_owner_approval_request`. An `approved` status alone is not authority:
 send the same actions in `owner_approval`, with `approval_ref` set to the
