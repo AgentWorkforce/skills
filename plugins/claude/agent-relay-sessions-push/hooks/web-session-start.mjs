@@ -829,6 +829,7 @@ async function main() {
       return;
     }
     if (c?.phase === "ready" && readSession(id)?.phase !== "registered") registerHere(id);
+    process.stdout.write(describe(view(readState(), readSession(id)), {}) + "\n");
     if (readSession(id)?.phase === "registered") writeSession(id, { announced: true });
     return;
   }
