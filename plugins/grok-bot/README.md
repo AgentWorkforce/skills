@@ -122,10 +122,11 @@ for it. The Bot asks you whether the rule is in place, but neither the Bot nor
 Agent Relay can read Grok Bot settings, so that check is a reminder, not a
 control.
 
-Routines created before 0.1.5 keep their old instructions, which lack the rule
-that routines never decide or forward approvals. After upgrading, connect each
-routine again (`connect_grok_bot_routine`) so it gets the current
-instructions.
+Routine instructions come from Agent Relay Cloud when a routine is connected
+(`connect_grok_bot_routine`), not from this package. A routine connected
+before Cloud added the rule that routines never decide or forward approvals
+keeps its old instructions, whatever plugin version you run. Connect each
+routine again so it gets the current instructions.
 
 ## Agent name prefill and wake-up recommendation
 
