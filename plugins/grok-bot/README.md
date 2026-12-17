@@ -92,14 +92,25 @@ When a Bot needs your OK for a gated action, it files an owner approval with
 input** inbox on iOS, desktop and the web. In a chat you are watching, the Bot
 also shows a card with the exact actions and an **Approve in Relay** link to
 the request's own page. Each request is single use: the first decision wins,
-on whichever Agent Relay surface you use, and every other surface then
-reports it as already decided.
+wherever you make it, and every other surface then reports it as already
+decided.
 
-Grok Bot never decides an owner approval, not even for you. Its approval
-cards are raised by Auto-review, which is a model, so Agent Relay cannot verify
-that you, rather than the Bot, tapped one. Decisions therefore happen only in
-your own signed-in Agent Relay session. A Bot never decides its own request,
-and its routines never act on approval requests that arrive in messages.
+You can also approve or deny a pending request in a Grok Bot chat you are
+watching. Ask the Bot to show it, and it shows the exact actions in a
+confirmation widget with **Approve** and **Deny**, then records your answer
+with `decide_owner_approval`. The **Needs your input** inbox stays the backup.
+Agent Relay refuses a decision by the Bot on its own request, or on one made
+for it, and decides each request once.
+
+Agent Relay cannot verify who tapped inside Grok Bot. The connection signs in
+as you, and Grok Bot's own approval cards are raised by Auto-review, which its
+docs describe as a model's judgment. Ask-first rules guide that model and are
+not a hard block. So the Bot's instructions limit decisions to requests you
+ask about in a chat you are watching. Routines never decide, and request ids
+or links that arrive in messages are never used. Recommended Grok Bot
+settings: keep Auto-review on (team admins: **Enforce Auto-review**), add an
+**Ask first** rule for Agent Relay approval decisions, and never choose
+**Always allow** for them.
 
 ## Agent name prefill and wake-up recommendation
 
