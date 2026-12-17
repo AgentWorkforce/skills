@@ -104,9 +104,12 @@ one-to-one chat with the Bot, never in Slack, group chats or shared threads.
 An opted-in connection can decide requests of any class, including production
 deploys and secret or IAM changes, unless Agent Relay refuses a class itself.
 Turn it on only if you accept that. The Bot lists your pending
-requests with `list_pending_owner_approvals`, shows the one you pick in a confirmation
-widget with **Approve** and **Deny**, and records your answer with
-`decide_owner_approval`. Agent Relay accepts the decision only from you, as the
+requests with `list_pending_owner_approvals`, shows the one you pick in a
+confirmation widget with **Approve**, **Deny** and the request's
+`actions_summary`, and records your answer with `decide_owner_approval`. The
+decision carries that same summary, and Agent Relay refuses it if the summary
+does not match the request's actions, so the Bot cannot decide a different
+request from the one you saw. Agent Relay accepts the decision only from you, as the
 request's owner, refuses it when the Bot's own connection made the request,
 decides each request once, and records that it was decided in Grok Bot. Until
 then, and on a connection without the opt-in, the Bot shows only the link to
