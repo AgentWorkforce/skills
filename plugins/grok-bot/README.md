@@ -85,6 +85,22 @@ This package is listed by the repository's root
 `.cursor-plugin/marketplace.json`. Marketplace submission and publication are
 separate review steps; this repository alone is not a live listing.
 
+## Owner approvals
+
+When a Bot needs your OK for a gated action, it files an owner approval with
+`request_owner_approval`. The request appears in Agent Relay's **Needs your
+input** inbox on iOS, desktop and the web. In a chat you are watching, the Bot
+also shows a card with the exact actions and an **Approve in Relay** link to
+the request's own page. Each request is single use: the first decision wins,
+on whichever Agent Relay surface you use, and every other surface then
+reports it as already decided.
+
+Grok Bot never decides an owner approval, not even for you. Its approval
+cards are raised by Auto-review, which is a model, so Agent Relay cannot verify
+that you, rather than the Bot, tapped one. Decisions therefore happen only in
+your own signed-in Agent Relay session. A Bot never decides its own request,
+and its routines never act on approval requests that arrive in messages.
+
 ## Agent name prefill and wake-up recommendation
 
 Before OAuth, the skill links to
