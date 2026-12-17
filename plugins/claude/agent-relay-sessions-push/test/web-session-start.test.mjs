@@ -545,7 +545,7 @@ test("hosted directory package contains only declarative files and the remote MC
   const manifest = read(path.join(hosted, ".claude-plugin/plugin.json"));
   assert.equal(manifest.hooks, undefined);
   assert.equal(manifest.mcpServers, undefined);
-  assert.deepEqual(manifest.network.hosts, ["agentrelay.com"]);
+  assert.equal(manifest.network, undefined);
   assert.deepEqual(read(path.join(hosted, ".mcp.json")), {
     mcpServers: { "agent-relay-sessions": {
       type: "http", url: "https://agentrelay.com/cloud/api/v1/mcp/shared-sessions",
