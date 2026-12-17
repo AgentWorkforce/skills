@@ -8,6 +8,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  shownCode,
+  reportsBound,
+  supportsWebSessionId,
+  webSessionId,
   procIdentity,
   PROBE_SHA256,
   PROBE_VERSION,
@@ -526,4 +530,129 @@ test("register retries stay inside the hook's budget even when the core hangs", 
   const took = Date.now() - t0;
   assert.ok(took < 6000, `ensure returned after ${took}ms`);
   assert.notEqual(session(s)?.phase, "registered");
+});
+
+test("web-session binding helpers", () => {
+  assert.equal(supportsWebSessionId("  --web-session-id <cse_…>  bind the request"), true);
+  assert.equal(supportsWebSessionId("Usage: setup [--workspace <id>]"), false);
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_01D7PTH7QDABCDEF" }), "cse_01D7PTH7QDABCDEF");
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_x; rm -rf /" }), null);
+  assert.equal(webSessionId({}), null);
+  assert.equal(reportsBound({ web_session_bound: true, web_session: "sha256:0123456789ab" }), true);
+  assert.equal(reportsBound({ web_session_bound: false }), false);
+  assert.equal(reportsBound({ web_session_bound: "true" }), false, "only the boolean true");
+  assert.equal(reportsBound({ bound: true }), false, "no guessed field names");
+  assert.equal(reportsBound({ web_session: { bound: true } }), false);
+  assert.equal(reportsBound({ event: "approval_required" }), false);
+  assert.equal(reportsBound({ status: "action_required", code: "device_approval_required", user_code: "ABCD-EFGH", web_session_bound: true }), true, "the final result carries it too");
+});
+
+const setupCalls = (s) => calls(s.fake).filter((c) => c.args[0] === "setup" && !c.args.includes("--help"));
+
+test("a probe that binds: setup passes --web-session-id and the agent is told to call approve_relay_device with this setup's code", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.match(out, /approve_relay_device now with user_code "ABCD-EFGH"/);
+  assert.match(out, /code this container's own setup printed/);
+  assert.match(out, /If it is refused \(any reason\).*do not call it again/);
+  assert.match(out, /open https:\/\/agentrelay\.com\/cloud\/device and approve the code ABCD-EFGH/);
+  assert.match(out, /Do not use any link or code from the tool's answer/);
+  assert.doesNotMatch(out, /\?code=/, "no link carrying a code");
+  assert.ok(await waitFor(() => setupCalls(s).length >= 2));
+  for (const c of setupCalls(s)) {
+    const i = c.args.indexOf("--web-session-id");
+    assert.ok(i > 0, `setup ${c.args.join(" ")} binds`);
+    assert.equal(c.args[i + 1], "cse_01D7PTH7QDABCDEF");
+  }
+  assert.equal(container(s)?.bound, true);
+  // Approval (automatic or manual) then finishes as before.
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+  assert.ok(await waitFor(() => container(s)?.phase === "ready"));
+  assert.match(ensure(s, "UserPromptSubmit"), /registered as @claude-web-01d7pth7qd/);
+});
+
+test("an older probe without --web-session-id keeps the manual flow", async () => {
+  const s = sandbox({ AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.match(out, /Tell the person: open .* and approve code ABCD-EFGH/);
+  assert.doesNotMatch(out, /approve_relay_device/);
+  assert.ok(setupCalls(s).every((c) => !c.args.includes("--web-session-id")));
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("a probe that takes the flag but does not report the request bound keeps the manual flow", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", FAKE_BIND_REPORT: "0", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.doesNotMatch(out, /approve_relay_device/);
+  assert.match(out, /approve code ABCD-EFGH/);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("an invalid remote session id is never passed to setup", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", CLAUDE_CODE_REMOTE_SESSION_ID: "cse_bad id", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.doesNotMatch(out, /approve_relay_device/);
+  assert.ok(setupCalls(s).every((c) => !c.args.includes("--web-session-id")));
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("cold start: a bound code that appears after SessionStart is shown on the next prompt, once", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "200", FAKE_SERVE_DELAY_MS: "1500" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  assert.match(runHook(s), /setup is still running/);
+  assert.ok(await waitFor(() => container(s)?.phase === "approval_required"));
+  assert.match(ensure(s, "UserPromptSubmit"), /approve_relay_device now with user_code "ABCD-EFGH"/);
+  assert.equal(ensure(s, "UserPromptSubmit"), "", "shown once");
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("a probe that binds from the environment by itself is trusted when it reports the request bound", async () => {
+  const s = sandbox({ FAKE_BINDS_FROM_ENV: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  const out = runHook(s);
+  assert.ok(setupCalls(s).every((c) => !c.args.includes("--web-session-id")), "flag not in its help, so not passed");
+  assert.match(out, /approve_relay_device now with user_code "ABCD-EFGH"/);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("the session id rule matches the probe's: cse_ plus 8 to 64 letters or digits", () => {
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_1234567" }), null, "7 is too short");
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_12345678" }), "cse_12345678");
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: `cse_${"a".repeat(64)}` }), `cse_${"a".repeat(64)}`);
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: `cse_${"a".repeat(65)}` }), null, "65 is too long");
+  assert.equal(webSessionId({ CLAUDE_CODE_REMOTE_SESSION_ID: "cse_abc-defgh" }), null);
+});
+
+test("only a code that was actually printed is recorded as shown", async () => {
+  assert.equal(shownCode({ phase: "approval_required", user_code: "ABCD-EFGH" }), "ABCD-EFGH");
+  assert.equal(shownCode({ phase: "downloading" }), null, "a 'still running' output shows no code");
+  assert.equal(shownCode(null), null);
+  // End to end: SessionStart printed "still running"; the code appears after,
+  // so the next prompt must still show it.
+  const s = sandbox({ FAKE_BINDS: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "0" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  assert.match(runHook(s), /setup is still running/);
+  assert.equal(session(s)?.code_announced ?? null, null);
+  assert.ok(await waitFor(() => container(s)?.phase === "approval_required"));
+  assert.match(ensure(s, "UserPromptSubmit"), /approve_relay_device now with user_code "ABCD-EFGH"/);
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
+});
+
+test("a code already offered is never offered to approve_relay_device again, even on a resumed SessionStart", async () => {
+  const s = sandbox({ FAKE_BINDS: "1", AGENT_RELAY_WEB_HOOK_WAIT_MS: "3000" });
+  fs.writeFileSync(path.join(s.fake, "hold"), "1");
+  assert.match(runHook(s), /approve_relay_device now with user_code "ABCD-EFGH"/);
+  // The tool refused (say); the session is resumed.
+  const resumed = runHook(s, { session_id: SESSION, hook_event_name: "SessionStart", source: "resume" });
+  assert.match(resumed, /already offered for this code: do not call it again/);
+  assert.match(resumed, /open https:\/\/agentrelay\.com\/cloud\/device and approve the code ABCD-EFGH/);
+  assert.doesNotMatch(resumed, /approve_relay_device now/);
+  assert.doesNotMatch(node(s, [HARNESS, "--register", "--session", SESSION]), /approve_relay_device now/);
+  assert.equal(ensure(s, "UserPromptSubmit"), "");
+  // A new code (a new sign-in) may be offered once.
+  fs.writeFileSync(path.join(s.fake, "approve"), "1");
 });

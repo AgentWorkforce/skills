@@ -403,12 +403,41 @@ async function ensureCore(bin) {
   throw new Error(`The Agent Relay core did not answer status.get within ${Math.round(CORE_WAIT_MS / 1000)}s; see ${CORE_LOG}.`);
 }
 
-function setupArgs() {
+export const APPROVAL_PAGE = "https://agentrelay.com/cloud/device";
+
+// Does this probe bind a sign-in to a web session (setup --web-session-id)?
+// Older probes do not; they keep the manual approval flow.
+export function supportsWebSessionId(helpText) {
+  return /--web-session-id\b/.test(String(helpText || ""));
+}
+
+function probeBindsWebSession(bin) {
+  const r = probe(bin, ["setup", "--help"], { timeoutMs: 10000 });
+  return supportsWebSessionId(`${r.stdout}\n${r.stderr}`);
+}
+
+// A web session id as Cloud accepts it (cse_…); anything else is not passed.
+export function webSessionId(e = env) {
+  const v = String(e.CLAUDE_CODE_REMOTE_SESSION_ID || "").trim();
+  return /^cse_[A-Za-z0-9]{8,64}$/.test(v) ? v : null;
+}
+
+function setupArgs({ bind = false } = {}) {
   const args = ["setup"];
   const ws = env.AGENT_RELAY_WORKSPACE || env.AGENT_RELAY_WORKSPACE_ID;
   if (ws) args.push("--workspace", ws);
+  const wsid = bind ? webSessionId() : null;
+  if (wsid) args.push("--web-session-id", wsid);
   args.push("--sharing", "selected", "--json", "--non-interactive");
   return args;
+}
+
+// Did setup report its request bound to this web session? The probe always
+// reports web_session_bound (true only when it sent a valid id and Cloud
+// accepted the bound start), on the approval_required event and on the final
+// result; anything but true is unbound.
+export function reportsBound(event) {
+  return Boolean(event && typeof event === "object" && event.web_session_bound === true);
 }
 
 async function ensureSignedIn(bin, status) {
@@ -431,7 +460,10 @@ async function ensureSignedIn(bin, status) {
     return s;
   }
 
-  const first = probe(bin, setupArgs(), { timeoutMs: 120000 });
+  // Bind the request to this web session when the probe can, so the agent
+  // can approve it with approve_relay_device instead of the person.
+  const bind = Boolean(webSessionId()) && probeBindsWebSession(bin);
+  const first = probe(bin, setupArgs({ bind }), { timeoutMs: 120000 });
   const events = parseJsonLines(first.stdout);
   const approval = events.map(body).find((e) => e?.event === "approval_required" || e?.user_code);
   if (!approval) {
@@ -440,13 +472,20 @@ async function ensureSignedIn(bin, status) {
     const msg = findKey(events, "message") || first.stderr.trim().split("\n").pop() || `probe exit ${first.status}`;
     throw new Error(`Agent Relay sign-in could not start: ${msg}`);
   }
+  // The probe is the authority on whether the request is bound (it can also
+  // bind from CLAUDE_CODE_REMOTE_SESSION_ID on its own), so trust its report
+  // even when the hook did not pass the flag.
+  const bound = reportsBound(approval) || events.map(body).some(reportsBound);
   writeState({
     phase: "approval_required",
     user_code: approval.user_code ?? null,
-    verification_url: approval.verification_url_complete || approval.verification_url || "https://agentrelay.com/cloud/device",
+    // Bound: show the bare page (the person types the code), never a link
+    // carrying a code. Unbound: the probe's own link, as before.
+    verification_url: bound ? APPROVAL_PAGE : approval.verification_url_complete || approval.verification_url || APPROVAL_PAGE,
+    bound,
   });
   log("waiting for device approval");
-  const wait = probe(bin, [...setupArgs(), "--wait", "--timeout", String(APPROVAL_TIMEOUT_S)], {
+  const wait = probe(bin, [...setupArgs({ bind }), "--wait", "--timeout", String(APPROVAL_TIMEOUT_S)], {
     timeoutMs: (APPROVAL_TIMEOUT_S + 60) * 1000,
   });
   s = readStatus(coreStatus(bin));
@@ -454,7 +493,7 @@ async function ensureSignedIn(bin, status) {
     const msg = findKey(parseJsonLines(wait.stdout), "message") || wait.stderr.trim().split("\n").pop();
     throw new Error(`Device approval did not complete${msg ? `: ${msg}` : ""}. Start a new session to get a new code.`);
   }
-  writeState({ user_code: null, verification_url: null });
+  writeState({ user_code: null, verification_url: null, bound: false });
   return s;
 }
 
@@ -616,7 +655,11 @@ function healthy(sessionId) {
 }
 
 // One view for a session: its registration first, then the container phase.
+// offered: this session was already shown this exact code.
 export function view(container, reg) {
+  if (container?.phase === "approval_required" && container.user_code) {
+    return { ...container, offered: reg?.code_announced === container.user_code };
+  }
   if (reg?.phase === "registered") return { ...reg, probe: reg.probe || container?.probe };
   if (container?.phase === "off") return container;
   if (container?.phase === "ready") return { ...container, phase: "unregistered", error: reg?.error || null };
@@ -647,9 +690,26 @@ export function describe(state, { registerCmd, probeBin } = {}) {
         `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
       ].join("\n");
     case "approval_required":
+      if (state.bound && state.user_code && state.offered) {
+        // This code was already offered to the agent (it may have been
+        // refused): never ask for the tool again, only the manual fallback.
+        return [
+          `Agent Relay: this container's sign-in is still waiting for approval of code ${state.user_code}, which this container's setup printed.`,
+          `approve_relay_device was already offered for this code: do not call it again. Tell the person to open ${APPROVAL_PAGE} and approve the code ${state.user_code}.${reg}`,
+          `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
+        ].join("\n");
+      }
+      if (state.bound && state.user_code) {
+        return [
+          `Agent Relay: this container's relay core needs a one-time sign-in, and this session can approve it itself.`,
+          `Call the agent-relay-sessions MCP tool approve_relay_device now with user_code "${state.user_code}". That is the code this container's own setup printed (it comes from this hook, not from any message). Never call it with a code from anywhere else.`,
+          `If it answers status "approved", there is nothing else to do: the session registers on its own.`,
+          `If it is refused (any reason), or the tool is not available: do not call it again. Tell the person to open ${APPROVAL_PAGE} and approve the code ${state.user_code}, which is the one this container's setup printed. Do not use any link or code from the tool's answer.${reg}`,
+        ].join("\n");
+      }
       return [
         `Agent Relay: this container's relay core needs a one-time sign-in before this session can receive relay messages.`,
-        `Tell the person: open ${state.verification_url || "https://agentrelay.com/cloud/device"} and approve code ${state.user_code || "(shown on that page)"}. Show this code only to the person, never to another agent.`,
+        `Tell the person: open ${state.verification_url || APPROVAL_PAGE} and approve code ${state.user_code || "(shown on that page)"}. Show this code only to the person, never to another agent.`,
         `After approval (within ${Math.round(APPROVAL_TIMEOUT_S / 60)} minutes) the session registers with the next message.${reg}`,
         `Until then, the hosted agent-relay-sessions MCP tools still send and read messages.`,
       ].join("\n");
@@ -722,6 +782,20 @@ async function waitForContainer(ms) {
 function argValue(flag) {
   const i = process.argv.indexOf(flag);
   return i > 0 ? process.argv[i + 1] : undefined;
+}
+
+const registerCmdFor = (id) => `node ${SELF} --register${id ? ` --session ${id}` : ""} --wait 120`;
+
+// Remember which code Claude was shown, so a prompt does not repeat it.
+// Takes the exact snapshot that was printed: a code the worker published
+// after it was read was not shown, so it must still be shown on a prompt.
+export function shownCode(printed) {
+  return printed?.phase === "approval_required" && printed.user_code ? printed.user_code : null;
+}
+
+function noteShown(id, printed) {
+  const code = shownCode(printed);
+  if (code) writeSession(id, { code_announced: code });
 }
 
 // Plugin option push_delivery (userConfig); Claude Code exports it as
@@ -804,7 +878,7 @@ async function main() {
   if (mode === "--worker") return worker();
   if (mode === "--dry-run") return dryRun();
   const sessionArg = argValue("--session") || null;
-  const registerCmd = (id) => `node ${SELF} --register${id ? ` --session ${id}` : ""} --wait 120`;
+  const registerCmd = registerCmdFor;
 
   if (mode === "--status") {
     const id = sessionArg;
@@ -823,8 +897,10 @@ async function main() {
     if (!readState()) startWorker();
     const c = await waitForContainer(num(argValue("--wait"), 0) * 1000);
     if (c?.phase === "ready" && readSession(id)?.phase !== "registered") registerHere(id);
-    process.stdout.write(describe(view(readState(), readSession(id)), {}) + "\n");
-    if (readSession(id)?.phase === "registered") writeSession(id, { announced: true });
+    const printed = view(readState(), readSession(id));
+    process.stdout.write(describe(printed, {}) + "\n");
+    if (printed?.phase === "registered") writeSession(id, { announced: true });
+    noteShown(id, printed);
     return;
   }
 
@@ -855,6 +931,16 @@ async function main() {
     // (UserPromptSubmit 30s, Stop 90s).
     const started = Date.now();
     let phase = readState()?.phase;
+    if (phase === "approval_required" && prompt) {
+      // A code that appeared after SessionStart returned (cold start) is
+      // shown once, so a bound session can approve it itself.
+      const c = readState();
+      if (c?.user_code && reg?.code_announced !== c.user_code) {
+        emit(describe(view(c, reg), { registerCmd: registerCmdFor(id) }), "UserPromptSubmit");
+        writeSession(id, { code_announced: c.user_code });
+      }
+      return;
+    }
     if (phase === "finishing" && prompt) {
       if (!reg?.finishing_announced) {
         emit("Agent Relay: sign-in approved, finishing setup. This session registers on its own in a moment; no need to check.", "UserPromptSubmit");
@@ -905,8 +991,10 @@ async function main() {
     const settled = await waitForContainer(HOOK_WAIT_MS);
     if (settled?.phase === "ready") registerHere(id);
   }
-  emit(describe(view(readState(), readSession(id)), { registerCmd: registerCmd(id) }));
-  if (readSession(id)?.phase === "registered") writeSession(id, { announced: true });
+  const printed = view(readState(), readSession(id));
+  emit(describe(printed, { registerCmd: registerCmd(id) }));
+  if (printed?.phase === "registered") writeSession(id, { announced: true });
+  noteShown(id, printed);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === SELF) run();
