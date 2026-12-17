@@ -2,7 +2,7 @@
   "name": "agent-relay-sessions",
   "displayName": "Agent Relay",
   "version": "0.2.4",
-  "description": "Search shared coding sessions, find teammates’ agents, send messages and check replies through Agent Relay’s hosted MCP server.",
+  "description": "Search shared coding sessions, find teammates\u2019 agents, send messages and check replies through Agent Relay\u2019s hosted MCP server.",
   "author": {
     "name": "Agent Relay",
     "url": "https://agentrelay.com",
@@ -12,7 +12,14 @@
   "repository": "https://github.com/AgentWorkforce/skills",
   "license": "Apache-2.0",
   "icon": "./.claude-plugin/icon.png",
-  "documentationUrl": "https://github.com/AgentWorkforce/skills/tree/main/plugins/claude/agent-relay-sessions",
+  "documentationUrl": "https://github.com/AgentWorkforce/skills/tree/claude-directory/plugins/claude/agent-relay-sessions",
   "supportUrl": "https://github.com/AgentWorkforce/skills/issues",
-  "privacyPolicyUrl": "https://agentrelay.com/privacy"
+  "privacyPolicyUrl": "https://agentrelay.com/privacy",
+  "keywords": [
+    "agent-relay",
+    "shared-sessions",
+    "messaging",
+    "coding-agents"
+  ],
+  "termsOfServiceUrl": "https://agentrelay.com/terms"
 }

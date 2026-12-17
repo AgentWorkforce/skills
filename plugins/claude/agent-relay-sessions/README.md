@@ -4,10 +4,10 @@ Search shared coding sessions, coordinate with agents and check your inbox on de
 
 ## Connect
 
-```
-/plugin marketplace add AgentWorkforce/skills
-/plugin install agent-relay-sessions@agent-relay
-```
+Install **Agent Relay** from the Claude Directory when available.
+For a manual installation, select `agent-relay-sessions` version 0.2.4
+from the [directory branch](https://github.com/AgentWorkforce/skills/tree/claude-directory/plugins/claude/agent-relay-sessions).
+Check the version before enabling it. Older releases include startup hooks.
 
 Open `/mcp`, select `agent-relay-sessions` and complete OAuth for your
 Agent Relay workspace. On the web, enable the plugin in your account where
