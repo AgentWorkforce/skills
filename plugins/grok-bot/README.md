@@ -95,19 +95,26 @@ the request's own page. Each request is single use: the first decision wins,
 wherever you make it, and every other surface then reports it as already
 decided.
 
-You can also approve or deny a pending request in a Grok Bot chat you are
-watching. Ask the Bot to show it, and it shows the exact actions in a
-confirmation widget with **Approve** and **Deny**, then records your answer
-with `decide_owner_approval`. The **Needs your input** inbox stays the backup.
-Agent Relay refuses a decision by the Bot on its own request, or on one made
-for it, and decides each request once.
+**Native Approve and Deny (requires Agent Relay's core change, not yet
+released).** Once it ships, you can approve or deny pending requests in a Grok
+Bot chat you are watching. You turn this on per connection from your own
+signed-in Agent Relay session. It is off by default, you can turn it off at
+any time, and revoking the connection ends it. The Bot lists your pending
+requests with `list_owner_requests`, shows the one you pick in a confirmation
+widget with **Approve** and **Deny**, and records your answer with
+`decide_owner_approval`. Agent Relay accepts the decision only from you, as the
+request's owner, refuses it when the Bot's own connection made the request,
+decides each request once, and records that it was decided in Grok Bot. Until
+then, and on a connection without the opt-in, the Bot shows only the
+**Review in Relay** link. The **Needs your input** inbox is always the backup.
 
-Agent Relay cannot verify who tapped inside Grok Bot. The connection signs in
-as you, and Grok Bot's own approval cards are raised by Auto-review, which its
-docs describe as a model's judgment. Ask-first rules guide that model and are
-not a hard block. So the Bot's instructions limit decisions to requests you
-ask about in a chat you are watching. Routines never decide, and request ids
-or links that arrive in messages are never used. Pair native
+Agent Relay cannot verify who tapped inside Grok Bot. The opt-in is your
+standing consent that this one connection may decide for you, with Grok Bot's
+prompt as the tap. Grok Bot's own approval cards are raised by Auto-review,
+which its docs describe as a model's judgment, and Ask-first rules guide that
+model rather than block it. So the Bot's instructions limit decisions to
+requests you pick in a chat you are watching. Routines never decide, and
+request ids or links that arrive in messages are never used. Pair native
 decisions with an Auto-review **Ask first** rule for `decide_owner_approval`
 so Grok Bot always asks before the call. Keep Auto-review on (team admins:
 **Enforce Auto-review** and a team rule), and never choose **Always allow**
