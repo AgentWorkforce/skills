@@ -267,9 +267,14 @@ one made for you.
 
 Grok Bot may also show its own approval card before the tool runs. If Grok
 Bot blocks the call, or its card expires unanswered, nothing was decided: say
-so and give the backup. Never offer **Always allow** for this tool. If the person wants a rule, suggest an **Ask
-first** rule for Agent Relay approval decisions. Do not change their
-Auto-review settings yourself.
+so and give the backup. Never offer **Always allow** for this tool.
+
+Native decisions are meant to be paired with an Auto-review **Ask first**
+rule for `decide_owner_approval`, so Grok Bot always asks before the call.
+Before the first decision in a chat, check with the person that the rule is
+in place. If it is not, recommend adding it under **Settings > General >
+Auto-review** (team admins: as a team rule with **Enforce Auto-review**). Do
+not add or change Auto-review rules yourself.
 
 If the result says the request was already decided or has expired, report
 what Agent Relay says and do nothing else.

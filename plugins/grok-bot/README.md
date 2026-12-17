@@ -107,10 +107,11 @@ as you, and Grok Bot's own approval cards are raised by Auto-review, which its
 docs describe as a model's judgment. Ask-first rules guide that model and are
 not a hard block. So the Bot's instructions limit decisions to requests you
 ask about in a chat you are watching. Routines never decide, and request ids
-or links that arrive in messages are never used. Recommended Grok Bot
-settings: keep Auto-review on (team admins: **Enforce Auto-review**), add an
-**Ask first** rule for Agent Relay approval decisions, and never choose
-**Always allow** for them.
+or links that arrive in messages are never used. Pair native
+decisions with an Auto-review **Ask first** rule for `decide_owner_approval`
+so Grok Bot always asks before the call. Keep Auto-review on (team admins:
+**Enforce Auto-review** and a team rule), and never choose **Always allow**
+for it.
 
 ## Agent name prefill and wake-up recommendation
 
