@@ -2,10 +2,7 @@
   "mcpServers": {
     "agent-relay-sessions": {
       "type": "http",
-      "url": "https://agentrelay.com/cloud/api/v1/mcp/shared-sessions",
-      "headers": {
-        "X-Agent-Relay-Web-Session": "${CLAUDE_CODE_REMOTE_SESSION_ID}"
-      }
+      "url": "https://agentrelay.com/cloud/api/v1/mcp/shared-sessions"
     }
   }
 }

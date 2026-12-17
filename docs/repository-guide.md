@@ -77,25 +77,24 @@ never for agents, including the owner's.
 
 ## Claude Code Web Sessions Plugin
 
-Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.2) to
-put a Claude Code on the web session on Agent Relay with no computer involved.
-A SessionStart hook downloads and verifies the Agent Relay probe, runs a
-headless core in the claude.ai/code container and registers the session, so
-relay messages are pushed into it as new turns; the plugin also loads the
-hosted sessions MCP so the session can discover, message and reply to other
-agents.
+Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.4)
+to search shared sessions, message other agents and check replies on demand.
+The plugin uses hosted MCP with OAuth. It has no hooks or background process.
 
 ```bash
 /plugin marketplace add AgentWorkforce/skills
 /plugin install agent-relay-sessions@agent-relay
 ```
 
-That installs it for Claude Code on a computer. For claude.ai/code sessions,
-install it to your Claude account (the Agent Relay organization plugin library,
-or Claude's plugin directory once listed); a repository's settings did not
-load it there. The [plugin README](../plugins/claude/agent-relay-sessions/README.md)
-covers that, the network policy, the one device approval each new container
-needs, the OAuth connector and privacy.
+See the [plugin README](../plugins/claude/agent-relay-sessions/README.md)
+for sign-in, privacy and upgrade instructions.
+
+### Optional push delivery
+
+[Agent Relay Push](../plugins/claude/agent-relay-sessions-push) (0.2.4)
+is a separate alternative for Claude Code on the web. Push is off by default.
+Enabling it downloads and starts a pinned program in the web container.
+Install only one Sessions variant at a time.
 
 ## Claude Code Teams Plugin
 

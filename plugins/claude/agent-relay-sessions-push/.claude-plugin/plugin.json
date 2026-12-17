@@ -1,0 +1,35 @@
+{
+  "name": "agent-relay-sessions-push",
+  "displayName": "Agent Relay Push (Opt-in)",
+  "version": "0.2.4",
+  "description": "Optional push delivery for Claude Code on the web. Enabling push_delivery downloads and runs the Agent Relay probe in the background.",
+  "author": {
+    "name": "Agent Relay",
+    "url": "https://agentrelay.com",
+    "email": "hello@agentrelay.com"
+  },
+  "homepage": "https://agentrelay.com",
+  "repository": "https://github.com/AgentWorkforce/skills",
+  "license": "Apache-2.0",
+  "icon": "./.claude-plugin/icon.png",
+  "supportUrl": "https://github.com/AgentWorkforce/skills/issues",
+  "privacyPolicyUrl": "https://agentrelay.com/privacy",
+  "userConfig": {
+    "push_delivery": {
+      "type": "boolean",
+      "title": "Push delivery in claude.ai/code",
+      "description": "In Claude Code on the web only: download the pinned, checksum-verified Agent Relay probe and run it in the background so relay messages are pushed into the session. Turn off to use only the hosted MCP tools; nothing is downloaded or started.",
+      "default": false
+    }
+  },
+  "network": {
+    "hosts": [
+      "agentrelay.com",
+      "cast.agentrelay.com",
+      "github.com",
+      "release-assets.githubusercontent.com",
+      "objects.githubusercontent.com"
+    ]
+  },
+  "documentationUrl": "https://github.com/AgentWorkforce/skills/tree/main/plugins/claude/agent-relay-sessions-push"
+}

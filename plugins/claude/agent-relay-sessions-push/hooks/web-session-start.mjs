@@ -725,10 +725,10 @@ function argValue(flag) {
 }
 
 // Plugin option push_delivery (userConfig); Claude Code exports it as
-// CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY. Default on.
+// CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY. Explicit opt-in only.
 export function pushEnabled(e = env) {
   const v = String(e.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY ?? "").trim().toLowerCase();
-  return !["false", "0", "off", "no"].includes(v);
+  return v === "true";
 }
 
 // push_delivery turned off: stop the core this plugin started, so nothing is
@@ -801,7 +801,7 @@ export async function run(overrides = {}) {
 
 async function main() {
   const mode = process.argv[2];
-  if (mode === "--worker") return worker();
+  if (mode === "--worker") return pushEnabled() ? worker() : undefined;
   if (mode === "--dry-run") return dryRun();
   const sessionArg = argValue("--session") || null;
   const registerCmd = (id) => `node ${SELF} --register${id ? ` --session ${id}` : ""} --wait 120`;
