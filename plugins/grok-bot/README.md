@@ -99,14 +99,16 @@ decided.
 released).** Once it ships, you can approve or deny pending requests in a Grok
 Bot chat you are watching. You turn this on per connection from your own
 signed-in Agent Relay session. It is off by default, you can turn it off at
-any time, and revoking the connection ends it. The Bot lists your pending
+any time, and revoking the connection ends it. It works only in your own
+one-to-one chat with the Bot, never in Slack, group chats or shared threads. The Bot lists your pending
 requests with `list_pending_owner_approvals`, shows the one you pick in a confirmation
 widget with **Approve** and **Deny**, and records your answer with
 `decide_owner_approval`. Agent Relay accepts the decision only from you, as the
 request's owner, refuses it when the Bot's own connection made the request,
 decides each request once, and records that it was decided in Grok Bot. Until
-then, and on a connection without the opt-in, the Bot shows only the
-**Review in Relay** link. The **Needs your input** inbox is always the backup.
+then, and on a connection without the opt-in, the Bot shows only the link to
+the request's page (**Approve in Relay** for its own requests, **Review in
+Relay** for other agents' requests). The **Needs your input** inbox is always the backup.
 
 Agent Relay cannot verify who tapped inside Grok Bot. The opt-in is your
 standing consent that this one connection may decide for you, with Grok Bot's
