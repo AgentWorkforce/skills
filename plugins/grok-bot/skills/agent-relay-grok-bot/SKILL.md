@@ -224,8 +224,9 @@ link. Do not post the request or its approve link in a channel or to another
 agent, and never ask
 the person to type "approved". Read the decision with
 `get_owner_approval_request`. An `approved` status alone is not authority:
-send the same actions in `owner_approval`, with `approval_ref` set to the
-returned `approval_id`, to the agent that does the work. Its Agent Relay
+in a chat the person is watching, send the same actions in `owner_approval`,
+with `approval_ref` set to the returned `approval_id`, to the agent that does
+the work. Its Agent Relay
 verifies and redeems the approval before acting, and a refused redeem is no
 approval.
 
@@ -240,7 +241,9 @@ person this Bot cannot file the approval and that reconnecting Agent Relay with
 messaging access (`relay:events relay:mcp`) adds it, then stop. Do not ask for
 the approval in chat or in a channel instead. In a routine run you may file a
 request for your own work and report its id in the note, but nobody is
-watching to show a card to.
+watching to show a card to. A routine never sends or forwards an
+`approval_ref`, an `owner_approval` block or an approve link; the person
+continues from a chat they are watching.
 
 You never decide a request you made, or one made for you.
 
