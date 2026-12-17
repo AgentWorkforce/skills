@@ -815,15 +815,20 @@ async function main() {
     // Run by the agent from its own shell (a Claude child): wait for the core,
     // then register this session.
     const id = sessionArg;
-    if (!pushEnabled()) {
-      stopOwnCore();
+    // A manual shell need not inherit hook options. Only the opted-in hook
+    // starts setup. This fallback can neither start nor stop a worker.
+    const disabled = () => fs.existsSync(OFF_FILE) ||
+      (env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY !== undefined && !pushEnabled());
+    if (disabled() || (!readState() && !lockHolder())) {
       process.stdout.write(describe({ phase: "off" }, {}) + "\n");
       return;
     }
-    if (!readState()) startWorker();
     const c = await waitForContainer(num(argValue("--wait"), 0) * 1000);
+    if (disabled()) {
+      process.stdout.write(describe({ phase: "off" }, {}) + "\n");
+      return;
+    }
     if (c?.phase === "ready" && readSession(id)?.phase !== "registered") registerHere(id);
-    process.stdout.write(describe(view(readState(), readSession(id)), {}) + "\n");
     if (readSession(id)?.phase === "registered") writeSession(id, { announced: true });
     return;
   }

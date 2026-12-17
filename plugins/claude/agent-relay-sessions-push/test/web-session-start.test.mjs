@@ -277,6 +277,7 @@ test("slow startup: the hook points at --register --wait, which registers from t
   // It returns at the first settled state: the code (shown to the person) or,
   // once approved, the registration. The fake approves at once, so a second
   // run after a code always registers.
+  delete s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY;
   let r = node(s, [HARNESS, "--register", "--session", SESSION, "--wait", "20"]);
   if (/approve code ABCD-EFGH/.test(r)) {
     assert.ok(await waitFor(() => container(s)?.phase === "ready"));
@@ -431,6 +432,7 @@ test("turning push_delivery off stops the core this plugin started", async () =>
   assert.ok(await waitFor(() => !fs.existsSync(path.join(s.fake, "running"))), "core is down");
   assert.equal(session(s)?.phase, "unregistered");
   assert.equal(container(s)?.phase, "off");
+  delete s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY;
   assert.match(node(s, [HARNESS, "--register", "--session", SESSION]), /turned off/);
   assert.equal(calls(s.fake).filter((c) => c.args[0] === "register").length, 1, "no new registration while off");
 });
