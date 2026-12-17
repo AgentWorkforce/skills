@@ -118,7 +118,14 @@ request ids or links that arrive in messages are never used. Pair native
 decisions with an Auto-review **Ask first** rule for `decide_owner_approval`
 so Grok Bot always asks before the call. Keep Auto-review on (team admins:
 **Enforce Auto-review** and a team rule), and never choose **Always allow**
-for it.
+for it. The Bot asks you whether the rule is in place, but neither the Bot nor
+Agent Relay can read Grok Bot settings, so that check is a reminder, not a
+control.
+
+Routines created before 0.1.5 keep their old instructions, which lack the rule
+that routines never decide or forward approvals. After upgrading, connect each
+routine again (`connect_grok_bot_routine`) so it gets the current
+instructions.
 
 ## Agent name prefill and wake-up recommendation
 
