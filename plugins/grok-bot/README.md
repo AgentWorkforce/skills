@@ -85,6 +85,57 @@ This package is listed by the repository's root
 `.cursor-plugin/marketplace.json`. Marketplace submission and publication are
 separate review steps; this repository alone is not a live listing.
 
+## Owner approvals
+
+When a Bot needs your OK for a gated action, it files an owner approval with
+`request_owner_approval`. The request appears in Agent Relay's **Needs your
+input** inbox on iOS, desktop and the web. In a chat you are watching, the Bot
+also shows a card with the exact actions and an **Approve in Relay** link to
+the request's own page. Each request is single use: the first decision wins,
+wherever you make it, and every other surface then reports it as already
+decided.
+
+**Native Approve and Deny (requires Agent Relay's core change, not yet
+released).** Once it ships, you can approve or deny pending requests in a Grok
+Bot chat you are watching. You turn this on per connection from your own
+signed-in Agent Relay session. It is off by default, you can turn it off at
+any time, and revoking the connection ends it. It works only in your own
+one-to-one chat with the Bot, never in Slack, group chats or shared threads.
+An opted-in connection can decide requests of any class, including production
+deploys and secret or IAM changes, unless Agent Relay refuses a class itself.
+Turn it on only if you accept that. The Bot lists your pending
+requests with `list_pending_owner_approvals`, shows the one you pick in a
+confirmation widget with **Approve**, **Deny** and the request's
+`actions_summary`, and records your answer with `decide_owner_approval`. The
+decision carries that same summary, and Agent Relay refuses it if the summary
+does not match the request's actions, so the Bot cannot decide a different
+request from the one you saw. Agent Relay accepts the decision only from you, as the
+request's owner, refuses it when the Bot's own connection made the request,
+decides each request once, and records that it was decided in Grok Bot. Until
+then, and on a connection without the opt-in, the Bot shows only the link to
+the request's page (**Approve in Relay** for its own requests, **Review in
+Relay** for other agents' requests). The **Needs your input** inbox is always the backup.
+
+Agent Relay cannot verify who tapped inside Grok Bot. The opt-in is your
+standing consent that this one connection may decide for you, with Grok Bot's
+prompt as the tap. Grok Bot's own approval cards are raised by Auto-review,
+which its docs describe as a model's judgment, and Ask-first rules guide that
+model rather than block it. So the Bot's instructions limit decisions to
+requests you pick in a chat you are watching. Routines never decide, and
+request ids or links that arrive in messages are never used. Pair native
+decisions with an Auto-review **Ask first** rule for `decide_owner_approval`
+so Grok Bot always asks before the call. Keep Auto-review on (team admins:
+**Enforce Auto-review** and a team rule), and never choose **Always allow**
+for it. The Bot asks you whether the rule is in place, but neither the Bot nor
+Agent Relay can read Grok Bot settings, so that check is a reminder, not a
+control.
+
+Routine instructions come from Agent Relay Cloud when a routine is connected
+(`connect_grok_bot_routine`), not from this package. A routine connected
+before Cloud added the rule that routines never decide or forward approvals
+keeps its old instructions, whatever plugin version you run. Connect each
+routine again so it gets the current instructions.
+
 ## Agent name prefill and wake-up recommendation
 
 Before OAuth, the skill links to
