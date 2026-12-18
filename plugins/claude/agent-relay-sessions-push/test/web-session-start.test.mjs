@@ -44,6 +44,7 @@ function sandbox(extra = {}) {
       PATH: process.env.PATH,
       HOME: path.join(root, "home"),
       CLAUDE_CODE_REMOTE: "true",
+      CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "true",
       CLAUDE_CODE_REMOTE_SESSION_ID: "cse_01D7PTH7QDABCDEF",
       TEST_PROBE: FAKE,
       FAKE_PROBE_DIR: fake,
@@ -149,7 +150,8 @@ test("helpers", () => {
   assert.equal(readStatus(prep).ready, false);
   assert.equal(readStatus({ result: { account: { state: "signed_in", phase: null, auth_health: "refreshing" } } }).ready, false);
   assert.equal(readStatus({ data: { account: { state: "signed_in" } } }).ready, true, "older cores without the fields");
-  assert.equal(pushEnabled({}), true);
+  assert.equal(pushEnabled({}), false);
+  assert.equal(pushEnabled({ CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "unknown" }), false);
   assert.equal(pushEnabled({ CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "true" }), true);
   assert.equal(pushEnabled({ CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY: "false" }), false);
   assert.deepEqual(registerArgs("/s.sock", "n", "d"), ["register", "--socket", "/s.sock", "--name", "n", "--description", "d", "--mcp", "agent-relay-sessions", "--json"]);
@@ -275,6 +277,7 @@ test("slow startup: the hook points at --register --wait, which registers from t
   // It returns at the first settled state: the code (shown to the person) or,
   // once approved, the registration. The fake approves at once, so a second
   // run after a code always registers.
+  delete s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY;
   let r = node(s, [HARNESS, "--register", "--session", SESSION, "--wait", "20"]);
   if (/approve code ABCD-EFGH/.test(r)) {
     assert.ok(await waitFor(() => container(s)?.phase === "ready"));
@@ -429,6 +432,7 @@ test("turning push_delivery off stops the core this plugin started", async () =>
   assert.ok(await waitFor(() => !fs.existsSync(path.join(s.fake, "running"))), "core is down");
   assert.equal(session(s)?.phase, "unregistered");
   assert.equal(container(s)?.phase, "off");
+  delete s.env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY;
   assert.match(node(s, [HARNESS, "--register", "--session", SESSION]), /turned off/);
   assert.equal(calls(s.fake).filter((c) => c.args[0] === "register").length, 1, "no new registration while off");
 });
@@ -526,4 +530,30 @@ test("register retries stay inside the hook's budget even when the core hangs", 
   const took = Date.now() - t0;
   assert.ok(took < 6000, `ensure returned after ${took}ms`);
   assert.notEqual(session(s)?.phase, "registered");
+});
+
+test("hosted directory package contains only declarative files and the remote MCP", () => {
+  const hosted = path.resolve(ROOT, "../agent-relay-sessions");
+  const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const name = path.join(dir, entry.name);
+    assert.equal(entry.isSymbolicLink(), false);
+    return entry.isDirectory() ? files(name) : [path.relative(hosted, name)];
+  });
+  assert.deepEqual(files(hosted).sort(), [
+    ".claude-plugin/icon.png", ".claude-plugin/plugin.json", ".mcp.json",
+    "README.md", "skills/agent-relay/SKILL.md",
+  ]);
+  const read = file => JSON.parse(fs.readFileSync(file, "utf8"));
+  const manifest = read(path.join(hosted, ".claude-plugin/plugin.json"));
+  assert.equal(manifest.hooks, undefined);
+  assert.equal(manifest.mcpServers, undefined);
+  assert.equal(manifest.network, undefined);
+  assert.deepEqual(read(path.join(hosted, ".mcp.json")), {
+    mcpServers: { "agent-relay-sessions": {
+      type: "http", url: "https://agentrelay.com/cloud/api/v1/mcp/shared-sessions",
+    } },
+  });
+  const push = read(path.join(ROOT, ".claude-plugin/plugin.json"));
+  assert.equal(push.userConfig.push_delivery.default, false);
+  assert.notEqual(push.name, manifest.name);
 });

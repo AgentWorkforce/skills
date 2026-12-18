@@ -1,5 +1,5 @@
 #!/bin/sh
-# SessionStart entrypoint for the agent-relay-sessions plugin.
+# SessionStart entrypoint for the agent-relay-sessions-push plugin.
 # Does nothing outside Claude Code on the web (claude.ai/code). There it runs
 # web-session-start.mjs, which is documented in this plugin's README under
 # "What the hook does". It never fails the session.

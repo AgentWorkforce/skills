@@ -725,10 +725,10 @@ function argValue(flag) {
 }
 
 // Plugin option push_delivery (userConfig); Claude Code exports it as
-// CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY. Default on.
+// CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY. Explicit opt-in only.
 export function pushEnabled(e = env) {
   const v = String(e.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY ?? "").trim().toLowerCase();
-  return !["false", "0", "off", "no"].includes(v);
+  return v === "true";
 }
 
 // push_delivery turned off: stop the core this plugin started, so nothing is
@@ -801,7 +801,7 @@ export async function run(overrides = {}) {
 
 async function main() {
   const mode = process.argv[2];
-  if (mode === "--worker") return worker();
+  if (mode === "--worker") return pushEnabled() ? worker() : undefined;
   if (mode === "--dry-run") return dryRun();
   const sessionArg = argValue("--session") || null;
   const registerCmd = (id) => `node ${SELF} --register${id ? ` --session ${id}` : ""} --wait 120`;
@@ -815,13 +815,19 @@ async function main() {
     // Run by the agent from its own shell (a Claude child): wait for the core,
     // then register this session.
     const id = sessionArg;
-    if (!pushEnabled()) {
-      stopOwnCore();
+    // A manual shell need not inherit hook options. Only the opted-in hook
+    // starts setup. This fallback can neither start nor stop a worker.
+    const disabled = () => fs.existsSync(OFF_FILE) ||
+      (env.CLAUDE_PLUGIN_OPTION_PUSH_DELIVERY !== undefined && !pushEnabled());
+    if (disabled() || (!readState() && !lockHolder())) {
       process.stdout.write(describe({ phase: "off" }, {}) + "\n");
       return;
     }
-    if (!readState()) startWorker();
     const c = await waitForContainer(num(argValue("--wait"), 0) * 1000);
+    if (disabled()) {
+      process.stdout.write(describe({ phase: "off" }, {}) + "\n");
+      return;
+    }
     if (c?.phase === "ready" && readSession(id)?.phase !== "registered") registerHere(id);
     process.stdout.write(describe(view(readState(), readSession(id)), {}) + "\n");
     if (readSession(id)?.phase === "registered") writeSession(id, { announced: true });
