@@ -783,11 +783,11 @@
     },
     {
       "name": "agent-relay-muse",
-      "version": "0.1.1",
-      "description": "Connect the Muse personal assistant to Agent Relay and recommend scheduled inbox polling, with verified OAuth, sender checks and history-access limits.",
+      "version": "0.2.0",
+      "description": "Connect the Muse personal assistant to Agent Relay with push delivery through a Linux hook, verified OAuth replies and optional scheduled polling.",
       "format": "claude",
       "subtype": "skill",
-      "tags": ["agent-relay", "muse", "mcp", "polling"],
+      "tags": ["agent-relay", "muse", "mcp", "hooks"],
       "files": ["skills/agent-relay-muse/SKILL.md"]
     },
     {
