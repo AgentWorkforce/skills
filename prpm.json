@@ -871,8 +871,8 @@
     },
     {
       "name": "merge-train-snippet",
-      "version": "1.2.7",
-      "description": "AGENTS.md snippet for merge-train PRs targeting trunk. Covers local verification, auto-entry, holds, manual merge for destructive changes, Relay-verified approval and scoped redemption, and independent review and green CI on the exact head.",
+      "version": "1.2.8",
+      "description": "AGENTS.md snippet for merge-train PRs targeting trunk. Covers local verification, auto-entry, holds where the target repository uses them, manual merge for destructive changes, Relay-verified approval and scoped redemption, and independent review and green CI on the exact head.",
       "format": "generic",
       "subtype": "snippet",
       "snippet": {
