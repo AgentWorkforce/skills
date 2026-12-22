@@ -6,6 +6,10 @@ repo_dir=$(cd "$plugin_dir/../.." && pwd)
 output=${1:-"$repo_dir/agent-relay-chatgpt.zip"}
 mkdir -p "$(dirname "$output")"
 output=$(cd "$(dirname "$output")" && pwd)/$(basename "$output")
+if grep -q '@@' "$plugin_dir/plugin.json"; then
+  echo "plugin.json still has an @@placeholder@@; fill it in before building the review ZIP." >&2
+  exit 1
+fi
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
