@@ -161,7 +161,10 @@ subscribe this chat to one of these events with ChatGPT's own
   (every push) or `deleted`. Use `branch` or `branchPrefix`, never both.
 - `mention` means the connected Slack app was mentioned, not the person or
   another user. Say so if they asked for mentions of themselves.
-- If a Slack channel given by name stays quiet, subscribe again with its
+- Slack sends Agent Relay only the channels its app has been added to, and
+  subscribing does not add it. For a private channel, someone in it must invite
+  the app. If a channel is quiet, check this first.
+- If a Slack channel given by name still stays quiet, subscribe again with its
   channel ID (`C…`, from the channel's details in Slack). A name that Agent
   Relay could not look up may never match.
 - For a Notion database row, use the link to the page itself. A link to a
