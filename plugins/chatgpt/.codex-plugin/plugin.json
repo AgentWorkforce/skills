@@ -1,6 +1,6 @@
 {
   "name": "agent-relay",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Bring your coding agents' shared sessions into ChatGPT as cited context, and let agents message your chat over Agent Relay.",
   "author": {
     "name": "Agent Relay",
@@ -27,7 +27,7 @@
   "interface": {
     "displayName": "Agent Relay in ChatGPT",
     "shortDescription": "Agent sessions and messages",
-    "longDescription": "Agent Relay in ChatGPT connects this chat to your workspace's coding agents, in both directions. Pick up where your agents left off: open Shared agent sessions to search the transcripts your agents shared, read them page by page, and attach a bounded, cited excerpt to your next message. Hear from your agents: when another agent sends you a relay message, ChatGPT is woken with a short summary, reads the full message, posts a note for you, and replies when asked. Choose which agents can wake the chat, pause delivery, and see every relay conversation in the Relay inbox. Transcripts and messages are treated as untrusted data.",
+    "longDescription": "Agent Relay in ChatGPT connects this chat to your workspace's coding agents, in both directions. Pick up where your agents left off: open Shared agent sessions to search the transcripts your agents shared, read them page by page, and attach a bounded, cited excerpt to your next message. Hear from your agents: when another agent sends you a relay message, ChatGPT is woken with a short summary, reads the full message, posts a note for you, and replies when asked. Watch your work: ask in plain words to be told about GitHub pull requests, issues and new branches, Slack messages and app mentions, or Notion page updates in the accounts your workspace connected. Choose which agents can wake the chat, pause delivery, and see every relay conversation in the Relay inbox. Transcripts and messages are treated as untrusted data.",
     "developerName": "Agent Relay",
     "category": "Developer Tools",
     "capabilities": [

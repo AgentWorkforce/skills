@@ -47,8 +47,8 @@ published directory listing.
 
 ### Release order and publication
 
-1. Deploy Cloud's matching server change, including
-   [cloud#6889](https://github.com/AgentWorkforce/cloud/pull/6889), before
+1. Deploy Cloud's matching server change, including the GitHub issue and
+   branch, Slack mention and Notion page events, before
    distributing the update. Keep Cloud's `integrations/chatgpt/skills/` aligned
    with these public skills using the export command below. Refresh the host
    tool catalogue and start a fresh Work chat on Cloud for the live test.
@@ -58,16 +58,15 @@ published directory listing.
    ```sh
    prpm publish --package agent-relay-chatgpt --dry-run
    prpm publish --package agent-relay-chatgpt
+   prpm publish --package agent-relay-chatgpt-setup --dry-run
+   prpm publish --package agent-relay-chatgpt-setup
    ```
 
-   Publish `agent-relay-chatgpt` at `0.2.3` to include the standalone manual
-   fallback correction made after `0.2.2` was released. The setup skill stays
-   at the already published `0.2.2`; Muse stays at the already published
-   `0.1.1`. Verify the usage version with
-   `prpm info @agent-relay/agent-relay-chatgpt` afterward. Do not republish the
-   unchanged setup or Muse versions.
+   Publish `agent-relay-chatgpt` at `0.3.0` and `agent-relay-chatgpt-setup` at
+   `0.2.3`. Verify each with `prpm info @agent-relay/<package>` afterward. Do not
+   republish the unchanged Muse package.
    A GitHub merge does not publish packages: this repo has no publish workflow.
-3. Build the review ZIP above. Both plugin manifests are `0.3.3`; the ZIP
+3. Build the review ZIP above. Both plugin manifests are `0.4.0`; the ZIP
    includes the two skills directly from this checkout, not registry downloads.
    Submit it through the OpenAI Plugins Directory review flow once the review
    requirements above and lead/Khaliq sign-off are satisfied. Building a ZIP,

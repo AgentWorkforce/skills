@@ -45,8 +45,9 @@ chat; it does not by itself enable delivery.
    different identity.
 1. **Preflight.** Call `relay_events_status` with `{}`. Check whether you have
    ChatGPT's own `subscribe_to_events` tool (not an Agent Relay tool). Having
-   it means this chat supports events: dots and Work chats on Cloud support
-   wake-ups; regular, Local and mobile chats do not. A missing subscribe tool
+   it means you try events: dots and Work chats on Cloud support wake-ups; a
+   regular, Local or mobile chat may show the tool, but its subscription is
+   refused. A missing subscribe tool
    in Agent Relay's tools/list says nothing about ChatGPT's own tool. Another
    chat's subscription on this connector is not evidence about this chat.
    - You have `subscribe_to_events`: call `relay_events_status` with
@@ -80,10 +81,14 @@ chat; it does not by itself enable delivery.
    separate listening chats. If an unnamed chat's older subscription cannot
    be refreshed, follow the server's instruction to create a new one here,
    without moving another chat's subscription. If subscription fails for any
-   other reason, do not retry: report the error, keep the reply preference,
-   call `relay_events_status` with `delivery:"manual"`, and offer **Check inbox
-   now**. Saving the reply preference is not a reason to stop before this
-   call. An automation woken by an event never subscribes or runs setup again.
+   other reason, do not retry in this turn (an error marked retryable only
+   means the person can repeat setup later): report the error, keep the reply
+   preference, call `relay_events_status` with `delivery:"manual"`, and offer
+   **Check inbox now**. An error saying ChatGPT did not verify this
+   conversation's callback usually means this chat cannot receive pushed
+   events: say so, and name a Work chat or dot for live messages. Saving the
+   reply preference is not a reason to stop before this call. An automation
+   woken by an event never subscribes or runs setup again.
 4. **Verify and report.** Check settings.delivery_paused first. If true, report
    "Connected; live delivery is paused. You can check messages on request."
    Keep the pause until the person asks to resume; do not invite a test while
@@ -98,6 +103,13 @@ chat; it does not by itself enable delivery.
    Report the selected name and use its returned inbox_address as the copyable
    address. Replies may take minutes; do not infer failed delivery just from
    a short wait or promise a response time.
+
+## Watching GitHub, Slack or Notion
+
+If the person asked to watch a repository, channel or page, that is a separate
+subscription from `relay.message`. Follow "Watch GitHub, Slack or Notion" in
+the usage skill. Do not make them connect or name this chat first unless they
+also want other agents to message it.
 
 ## Publish this agent's card
 
