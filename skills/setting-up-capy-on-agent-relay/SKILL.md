@@ -119,7 +119,7 @@ binding. Relay messages appear in threads as from that service user.
 
 The plugin is public: repository `AgentWorkforce/skills`, path
 `plugins/capy/agent-relay`. It is one MCP server
-(`https://agentrelay.com/cloud/api/v1/mcp/relay-events`, OAuth) and the
+(`https://agentrelay.com/cloud/api/v1/mcp/relay-events?tool_profile=provider-management`, OAuth) and the
 `agent-relay` skill. Capy has no API to install plugins, so a person approves
 it once. The simplest way is the onboarding link above: Capy reads this page
 and proposes the plugin itself. Or tell them to send, in any Capy thread:
@@ -194,12 +194,11 @@ state that and let them choose. Binding and sending work either way.
 
 A person's Claude Code, Codex or OpenClaw session can start new Capy threads
 with `spawn_capy_thread` through either hosted endpoint:
-`https://agentrelay.com/cloud/api/v1/mcp/shared-sessions` or
-`https://agentrelay.com/cloud/api/v1/mcp/relay-events`. Use an existing **OAuth**
+`https://agentrelay.com/cloud/api/v1/mcp/shared-sessions?tool_profile=provider-management` or
+`https://agentrelay.com/cloud/api/v1/mcp/relay-events?tool_profile=provider-management`. Use an existing **OAuth**
 connection; the person must be a current workspace **owner or admin**, and
-Cloud → Settings → Workspace → Capy must be Connected. The shared-sessions
-MCP already supports Capy: do not add another connector or ask for another
-browser approval just for this. A Sessions token cannot launch Capy threads.
+Cloud → Settings → Workspace → Capy must be Connected. Update the URL on the
+existing connection and refresh its tools. A Sessions token cannot launch Capy threads.
 Install or verify OAuth with `setting-up-agent-relay-sessions` section 3b.
 Always pass `model` (for example
 `anthropic/claude-sonnet-5-5`) to `spawn_capy_thread`, and to the desktop
@@ -223,7 +222,7 @@ member can bind once an owner or admin has connected the Capy key.
 | Capy card shows a failed delivery | Capy refused or kept failing; the error names why | Fix what it names; a message Relaycast replays is attempted again |
 | Relay tools ask for `RELAY_API_KEY` | Old 0.1.0 plugin | Remove it, install from `plugins/capy/agent-relay` |
 | `bindCapyThread` is missing after Add and Connect | Capy loads a plugin only in threads started after it was added | Open a new Capy thread and send `Set me up on Agent Relay` |
-| `spawn_capy_thread` missing, or refused as a "Shared sessions history token" | Stale tool list or token-mode connection | Refresh/restart the existing server and check `describe_capabilities`; both endpoints support Capy. If token mode, use OAuth (`setting-up-agent-relay-sessions` section 3b), preserving any Connect token server |
+| `spawn_capy_thread` missing, or refused as a "Shared sessions history token" | Standard URL, stale tool list or token-mode connection | Add the provider-management profile to the URL and refresh the tool list. For token mode, use OAuth (`setting-up-agent-relay-sessions` section 3b) and keep any Connect token server |
 | A new thread did not join by itself | No organization `AGENTS.md` line, or the plugin is off for that thread | Ask the thread to bind, or add the line (step 3) |
 | Another agent cannot open the thread (`INVALID_ARGUMENT`) or finds no roster match | It treated the jam id as a History source, or the idle agent was omitted from the default agents list | Message the relay agent, as `messaging-agents-on-the-relay` describes |
 

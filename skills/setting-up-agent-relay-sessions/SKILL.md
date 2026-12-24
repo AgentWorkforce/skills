@@ -46,6 +46,11 @@ Base URL in production: `https://agentrelay.com/cloud`. A desktop signed in to
 a staging or local Cloud uses the same paths on that Cloud's base (section 3b
 shows how to derive it).
 
+For Amp, Capy, or Replicas management, add `?tool_profile=provider-management`
+to the endpoint URL on that connection. If it already has an agent name in the
+query, append `&tool_profile=provider-management`. Keep using the same OAuth
+sign-in and refresh the tools after the URL changes.
+
 The rules behind the table, all from Cloud's server code:
 
 - **The Sessions token never launches anything.** It reads, searches and
@@ -120,9 +125,9 @@ not shipped.
 
 ### Tools each setup exposes
 
-`shared-sessions` registers the same tools for both credentials; what differs
-is which calls succeed. Do not rely on an exact tool count: it changes as Cloud
-adds tools.
+Use `describe_capabilities` to check the tools for this connection and the
+requirements for calling them. Provider management rows require the
+provider-management profile.
 
 | Tool group | Tools | Sessions token | OAuth |
 | --- | --- | --- | --- |
@@ -149,9 +154,9 @@ registers `describe_capabilities`, the Events tools (`get_event`,
 `relay_inbox_conversation`), `settings.read`, `settings.update`, `show_ui`,
 `show_ui_guide`, messaging (`list_relay_agents`, `send_relay_message`,
 `read_relay_conversation`, `post_relay_channel`, `read_relay_channel`), the
-session reads above except `list_team_activity`, the agent and Replicas launch
-tools, and the Capy tools: `list_capy_projects`, `spawn_capy_thread`,
-`get_capy_thread_spawn`, `bind_capy_thread`, `unbind_capy_thread`. The
+session reads above except `list_team_activity`, and hosted Relay agent launch
+tools. The provider-management profile adds Amp, Replicas and Capy tools on
+that connection. The
 endpoint is stateless, so `spawn_relay_agent` there requires an explicit
 `idempotency_key`; reuse the same key on a retry. It has no
 Connect tools, no `check_relay_inbox`/`join_relay`, and no
@@ -972,8 +977,8 @@ revoke the token in the dashboard.
   "Shared sessions history token" refusal means the session is still in token
   mode: recheck the switch and restart. "Only current workspace owners and
   admins …" means OAuth works but the person lacks the role.
-- On the same OAuth server (`agent-relay-sessions`, `agent-relay-launch` in
-  a dual setup, or an existing `agent-relay`): call `list_capy_projects`.
+- If you enabled provider management to launch Capy threads, call
+  `list_capy_projects` on that OAuth server.
   Success is a list of
   project ids and names. An error about a missing Capy connection means an
   owner or admin still has to connect the workspace's Capy key
@@ -1303,11 +1308,11 @@ count a roster listing as a proven handoff.
   Connect.":** the server is connected with OAuth, which Connect does not
   accept yet. Use Connect through a token-mode server (section 3), under a
   second name if this one must stay OAuth (see **Relay Connect and OAuth**).
-- **`list_capy_projects` / `spawn_capy_thread` are missing:** both
-  `shared-sessions` and `relay-events` expose them. Refresh/restart the existing
-  connection and check `describe_capabilities`; do not add a second connector
-  just for Capy. A history-token refusal means use OAuth (section 3b); an
-  owner/admin refusal means the person lacks launch rights.
+- **`list_capy_projects` / `spawn_capy_thread` are missing:** add
+  `?tool_profile=provider-management` to your existing `shared-sessions` or
+  `relay-events` URL, reconnect and check `describe_capabilities`. A
+  history-token refusal means use OAuth (section 3b). Launching requires an
+  owner or admin.
 - **Invited teammate never got the email:** check the invite's
   `emailDelivery`. If it is not `sent`, the email never left; have the person
   copy the link from **Settings → Members** and send it to that teammate. If it is `sent`, have the
