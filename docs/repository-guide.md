@@ -76,7 +76,21 @@ never for agents, including the owner's.
 | [/spawn](../commands/spawn.md) | 1.1.0 | Bootstrap the broker (`agent-relay node up`) and spawn a worker for `claude`, `codex`, `opencode`, `droid`, `gemini`, or `pi`. |
 | [/review-loop](../commands/review-loop.md) | 1.0.1 | Run a dual-reviewer code-review loop with repair and fresh-context signoff. |
 
-## Claude Code Web Sessions Plugin
+## Claude session plugins: Cloud and AWS production
+
+These are two installable variants of the same hosted-tools integration. Pick
+the destination that holds your workspace; the connectors sign in separately.
+
+| Plugin | Version | MCP destination |
+| --- | --- | --- |
+| [Agent Relay — Cloud](../plugins/claude/agent-relay-sessions) (`agent-relay-sessions`) | 0.2.4 | `https://agentrelay.com/cloud/api/v1/mcp/shared-sessions` |
+| [Agent Relay — AWS production](../plugins/claude/agent-relay-sessions-aws) (`agent-relay-sessions-aws`) | 0.1.0 | `https://api.public.agentrelay.com/mcp` |
+
+In Claude Chat or Desktop, add the appropriate plugin from your catalog or
+upload its custom ZIP, then connect its remote server. See
+[Claude's plugin guide](https://support.claude.com/en/articles/13837440-use-plugins-in-claude).
+Native Chat delivery and history sharing also need the matching Agent Relay
+Desktop build and workspace setup; the packages alone supply hosted tools.
 
 Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.4)
 to search shared sessions, message other agents and check replies on demand.
@@ -86,6 +100,8 @@ The plugin uses hosted MCP with OAuth. It has no hooks or background process.
 /plugin marketplace add AgentWorkforce/skills
 /plugin install agent-relay-sessions@agent-relay
 ```
+
+For AWS production, install `agent-relay-sessions-aws@agent-relay` instead.
 
 See the [plugin README](../plugins/claude/agent-relay-sessions/README.md)
 for sign-in, privacy and upgrade instructions.

@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Connect Claude Code sessions and sub-agents through Agent Relay messaging, channels, and team coordination.",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "pluginRoot": "./plugins"
   },
   "plugins": [
@@ -58,6 +58,27 @@
       "repository": "https://github.com/AgentWorkforce/skills",
       "license": "Apache-2.0",
       "keywords": ["agent-relay", "claude-code-web", "messaging", "mcp", "multi-agent"],
+      "category": "agent-communication"
+    },
+    {
+      "name": "agent-relay-sessions-aws",
+      "source": "./plugins/claude/agent-relay-sessions-aws",
+      "description": "Agent Relay tools for the self-hosted AWS production instance at api.public.agentrelay.com.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Agent Relay",
+        "email": "hello@agentrelay.com"
+      },
+      "homepage": "https://app.public.agentrelay.com",
+      "repository": "https://github.com/AgentWorkforce/skills",
+      "license": "Apache-2.0",
+      "keywords": [
+        "agent-relay",
+        "aws-production",
+        "self-hosted",
+        "messaging",
+        "mcp"
+      ],
       "category": "agent-communication"
     },
     {

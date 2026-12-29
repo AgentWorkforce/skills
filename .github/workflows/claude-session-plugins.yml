@@ -1,0 +1,42 @@
+name: Claude session plugins
+
+on:
+  pull_request:
+    paths:
+      - '.claude-plugin/marketplace.json'
+      - 'plugins/claude/agent-relay-sessions/**'
+      - 'plugins/claude/agent-relay-sessions-aws/**'
+      - 'scripts/package-claude-sessions.py'
+      - '.github/workflows/claude-session-plugins.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.claude-plugin/marketplace.json'
+      - 'plugins/claude/agent-relay-sessions/**'
+      - 'plugins/claude/agent-relay-sessions-aws/**'
+      - 'scripts/package-claude-sessions.py'
+      - '.github/workflows/claude-session-plugins.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    env:
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Validate both plugin packages and catalog
+        run: |
+          npm exec --yes --package=@anthropic-ai/claude-code@2.1.358 -- claude plugin validate .claude-plugin/marketplace.json --strict
+          npm exec --yes --package=@anthropic-ai/claude-code@2.1.358 -- claude plugin validate plugins/claude/agent-relay-sessions --profile directory --strict
+          npm exec --yes --package=@anthropic-ai/claude-code@2.1.358 -- claude plugin validate plugins/claude/agent-relay-sessions-aws --profile directory --strict
+      - name: Verify distributable archives and fixed destinations
+        run: python3 scripts/package-claude-sessions.py --output-dir "$RUNNER_TEMP/claude-session-plugins"
