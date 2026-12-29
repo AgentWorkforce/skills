@@ -26,24 +26,27 @@ Never use the GitHub release, or the download links in
 `setting-up-agent-relay-desktop`, for a self-hosted site. They install and
 start normally, then sign in to the wrong place.
 
-## 1. Settle these with the human first
+## 1. What the human provides
 
-1. **The site address.** "Self-hosted on AWS" can mean `app.agentrelay.com` or
-   a deployment in the customer's own AWS account. They need different builds.
-2. **The distribution.** Section 2 needs `apt`, `systemd` and sudo. Fedora,
-   Rocky, RHEL and Amazon Linux use section 3.
-3. **The Linux user.** Install as the user that runs the coding agents, never
-   root. Codex or Claude Code should already be installed and signed in for
-   that user, so setup can detect it.
-4. **The account and workspace.** The person approving must belong to the
-   intended workspace. Someone joining an existing workspace accepts the invite
-   first; otherwise sign-in can put them in a new personal workspace.
-5. **What gets uploaded.** `--sharing new` uploads the transcript of every new
-   session. `--sharing selected` uploads only sessions someone chooses. Get
-   explicit agreement before using `new` on a customer's server.
+Ask for all of this before starting:
+
+| Needed | Why |
+|---|---|
+| The site address | "Self-hosted on AWS" can mean `app.agentrelay.com` or a deployment in the customer's own AWS account. They need different builds |
+| A terminal on the server, as the Linux user that runs the agents | Everything installs for that user, never for root |
+| Someone who can enter the sudo password | To install the package and keep the service running after logout |
+| The distribution and architecture | Ubuntu or Debian use section 2. Fedora, Rocky, RHEL and Amazon Linux use section 3 |
+| Codex or Claude Code, installed and signed in for that user | Setup connects the agents it finds |
+| An account on the site, in the right workspace | They approve the server with it. Someone joining an existing workspace accepts the invite first; otherwise sign-in can put them in a new personal workspace |
+| A phone or computer with a browser | To approve the link in section 4 within 10 minutes |
+| A decision on uploads | `--sharing new` uploads the transcript of every new session; `selected` uploads only sessions someone chooses. Get explicit agreement before using `new` on a customer's server |
+| Section 3 only: an install token | They create it on the site's downloads page |
+
+They never need to give the agent a password, token or API key in chat.
 
 The server needs outbound HTTPS to the site and to the storage host its
-downloads redirect to (for sites on AWS, an `amazonaws.com` host).
+downloads redirect to (for sites on AWS, an `amazonaws.com` host). It needs no
+inbound port.
 
 ## 2. Install on Ubuntu or Debian
 
@@ -51,13 +54,28 @@ Save this as `install-agent-relay.sh` on the server and run
 `bash install-agent-relay.sh https://app.agentrelay.com`, with the right site.
 It needs no sign-in or token, and running it again updates the install.
 
+If the server already has a build for another site, a newer version, or a
+per-user install, the script stops before changing anything and says which.
+Show the human that message. With their agreement, disconnect the old install
+if it is signed in (see Undo), then run the script again with `--replace`.
+
 ```bash
 #!/usr/bin/env bash
 # Install the headless Agent Relay build of one self-hosted site.
+# usage: install-agent-relay.sh SITE [--profile ID] [--replace]
 set -euo pipefail
 die() { echo "error: $*" >&2; exit 1; }
+USAGE="usage: $0 https://your-agent-relay-site [--profile ID] [--replace]"
 SITE="${1:-}"; SITE="${SITE%/}"
-case "$SITE" in https://*) ;; *) die "usage: $0 https://your-agent-relay-site [profile-id]" ;; esac
+case "$SITE" in https://*) shift ;; *) die "$USAGE" ;; esac
+PROFILE="" REPLACE=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --profile) PROFILE="${2:?$USAGE}"; shift 2 ;;
+    --replace) REPLACE=1; shift ;;
+    *) die "$USAGE" ;;
+  esac
+done
 [ "$(id -u)" != 0 ] || die "run this as the user that runs the agents, not root"
 command -v apt-get >/dev/null || die "this path needs apt; use the site's install.sh instead"
 case "$(dpkg --print-architecture)" in
@@ -65,42 +83,85 @@ case "$(dpkg --print-architecture)" in
   arm64) ARCH=arm64 ;;
   *) die "unsupported architecture" ;;
 esac
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+PROBE=/usr/lib/agent-relay/agent-relay-probe
+UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/agent-relay.service"
+# The site a build signs in to is compiled in; its help text names it.
+site_of() {
+  { "$1" disconnect --help 2>/dev/null || true; } |
+    sed -n 's/.*\[default: \(https:[^]]*\)\].*/\1/p' | head -n 1
+}
 sudo apt-get update -qq
 sudo apt-get install -y -qq curl ca-certificates python3 >/dev/null
 W=$(mktemp -d); chmod 755 "$W"; trap 'rm -r -- "$W"' EXIT
 curl -fsSL "$SITE/cloud/api/v1/desktop/site-downloads" -o "$W/catalog.json" \
   || die "$SITE has no public Agent Relay downloads"
-python3 -I - "$W/catalog.json" "$ARCH" "${2:-}" >"$W/asset" <<'PY' || die "no package selected"
+python3 -I - "$W/catalog.json" "$ARCH" "$PROFILE" >"$W/asset" <<'PY' || die "no package selected"
 import json, sys
 path, arch, wanted = sys.argv[1:]
 try:
     profiles = json.load(open(path))["profiles"]
 except (ValueError, KeyError):
     sys.exit("the site did not answer with a downloads catalog")
-found = [(p["id"], a) for p in profiles if wanted in ("", p["id"])
+found = [a for p in profiles if wanted in ("", p["id"])
          for a in ((p["channels"].get("stable") or {}).get("assets") or [])
          if a["kind"] == "deb" and a["arch"] == arch]
 if len(found) != 1:
     sys.exit("expected one %s .deb, found %d (profiles: %s)"
              % (arch, len(found), ", ".join(p["id"] for p in profiles) or "none"))
-print(found[0][1]["sha256"], found[0][1]["download_path"], found[0][1]["name"])
+print(found[0]["sha256"], found[0]["download_path"], found[0]["name"])
 PY
 read -r SHA URL_PATH NAME <"$W/asset"
-echo "Installing $NAME from $SITE"
 curl -fsSL "$SITE$URL_PATH" -o "$W/agent-relay.deb"
 echo "$SHA  $W/agent-relay.deb" | sha256sum --check - || die "checksum mismatch; nothing installed"
-sudo apt-get install -y "$W/agent-relay.deb"
+
+# Look for an install this would have to replace, before changing anything.
+NEW=$(dpkg-deb -f "$W/agent-relay.deb" Version)
+OLD=$(dpkg-query -W -f '${db:Status-Status} ${Version}' agent-relay 2>/dev/null || true)
+case "$OLD" in "installed "*) OLD="${OLD#installed }" ;; *) OLD="" ;; esac
+CONFLICT=""
+if [ -n "$OLD" ]; then
+  WAS=$(site_of "$PROBE")
+  [ "$WAS" = "$SITE" ] || CONFLICT="the installed package is built for ${WAS:-an unknown site}"
+  if dpkg --compare-versions "$OLD" gt "$NEW"; then
+    CONFLICT="${CONFLICT:+$CONFLICT; }installed $OLD is newer than the site's $NEW"
+  fi
+fi
+if [ -e "$UNIT" ] || [ -L "$UNIT" ]; then
+  CONFLICT="${CONFLICT:+$CONFLICT; }a per-user install owns $UNIT"
+fi
+if [ -n "$CONFLICT" ] && [ "$REPLACE" = 0 ]; then
+  die "$CONFLICT. Nothing changed. To replace it, run again with --replace"
+fi
+
+echo "Installing $NAME from $SITE"
+APT=(-y)
+if [ -n "$OLD" ] && [ -n "$CONFLICT" ]; then APT+=(--reinstall --allow-downgrades); fi
+sudo apt-get install "${APT[@]}" "$W/agent-relay.deb"
+[ "$(site_of "$PROBE")" = "$SITE" ] || die "the installed package is not built for $SITE"
 # Keep the service running after logout and across reboots.
 sudo loginctl enable-linger "$(id -un)"
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 for _ in $(seq 20); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 1; done
+if [ -e "$UNIT" ] || [ -L "$UNIT" ]; then
+  systemctl --user stop agent-relay.service || true
+  mv -- "$UNIT" "$UNIT.replaced-$(date +%Y%m%d%H%M%S)"
+  echo "Moved the old per-user service file aside, next to $UNIT"
+fi
 systemctl --user daemon-reload
-systemctl --user enable agent-relay.service
+systemctl --user reenable agent-relay.service
 systemctl --user restart agent-relay.service
 for _ in $(seq 30); do [ -S "$XDG_RUNTIME_DIR/agent-relay/relay.sock" ] && break; sleep 1; done
 [ -S "$XDG_RUNTIME_DIR/agent-relay/relay.sock" ] \
   || die "the service did not start; see: journalctl --user -u agent-relay -n 50"
-echo "Installed. Sign in with: /usr/lib/agent-relay/agent-relay-probe setup"
+PID=$(systemctl --user show -p MainPID --value agent-relay.service)
+RUNNING=$(readlink "/proc/$PID/exe" || true)
+[ "$RUNNING" = "$PROBE" ] || die "the service runs ${RUNNING:-nothing}, not $PROBE"
+# Sessions use this copy; the core leaves one of the same or a newer version alone.
+COPY="$HOME/.local/bin/agent-relay-probe"
+if [ -e "$COPY" ] && [ "$(site_of "$COPY")" != "$SITE" ]; then
+  install -m 0755 "$PROBE" "$COPY.new" && mv -- "$COPY.new" "$COPY"
+fi
+echo "Installed $NEW for $SITE. Sign in with: $PROBE setup"
 ```
 
 The package pulls in GTK libraries. That is expected; the service runs
@@ -176,12 +237,13 @@ arrived, and whether the session appears on the site. Name anything not checked.
 
 | Symptom | Cause and fix |
 |---|---|
-| The approval link points to `agentrelay.com` | The GitHub build is installed. Run section 2 with the right site |
+| The approval link points to `agentrelay.com` | The GitHub build is installed. Run section 2 with the right site and `--replace` |
 | `Agent Relay core is not running` | `systemctl --user status agent-relay.service`, then `journalctl --user -u agent-relay -n 50` |
 | `Failed to connect to bus` | `XDG_RUNTIME_DIR` is unset, as after `su` or `sudo -u`. Log in as the user over SSH, or export it as in section 4 |
 | It stops when the user logs out | Lingering is off: `sudo loginctl enable-linger "$USER"` |
 | `a first install needs AGENT_RELAY_INSTALL_TOKEN` | Section 3 needs a token; on Ubuntu or Debian, use section 2 |
-| The catalog lists several profiles | Ask the site's administrator which one to use and pass its id as the second argument |
+| `install.sh` says `the downloaded core reports nothing` | `/tmp` does not allow programs to run (`noexec`), common on hardened servers. Run `mkdir -p ~/tmp && TMPDIR=~/tmp bash install.sh` |
+| The catalog lists several profiles | Ask the site's administrator which one to use and pass it with `--profile ID` |
 | `providers` is empty after setup | Codex or Claude Code was not installed for this user. Install it and run setup again |
 
 ## Rehearse in Docker
@@ -200,7 +262,25 @@ for every container when it stops; mask that service in the image.
 
 ## Undo
 
-Before removing a server, run `"$probe" disconnect --account ID --workspace ID`
-(`"$probe" installs` prints both ids), then
-`systemctl --user disable --now agent-relay.service` and
-`sudo apt-get remove agent-relay`. Sessions already uploaded stay on the site.
+With the human's agreement, first disconnect the server from the site.
+`"$probe" installs` prints both ids:
+
+```sh
+"$probe" disconnect --account ACCOUNT_ID --workspace WORKSPACE_ID
+systemctl --user disable --now agent-relay.service
+```
+
+Then remove the program, depending on how it was installed:
+
+- **Section 2 (`.deb`):** `sudo apt-get remove agent-relay`
+- **Section 3 (`install.sh`):** it has no uninstall command. Remove what it
+  created:
+
+  ```sh
+  rm -r ~/.local/lib/agent-relay
+  rm ~/.config/systemd/user/agent-relay.service
+  systemctl --user daemon-reload
+  ```
+
+Both leave `~/.local/bin/agent-relay-probe` and the local data in
+`~/.agentworkforce`. Sessions already uploaded stay on the site.
