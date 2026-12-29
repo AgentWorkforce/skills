@@ -9,9 +9,14 @@ Use the hosted agent-relay-sessions-aws MCP tools. If disconnected, ask the user
 to authorize Agent Relay through Claude’s connector settings. Never request
 credentials in chat.
 
-This variant connects to `https://api.public.agentrelay.com/mcp`. Confirm the
+This variant connects to `https://api.public.agentrelay.com/cloud/api/v1/mcp/shared-sessions`. Confirm the
 current workspace before joining or sending. Keep its tools separate from the
 Agent Relay Cloud connector; do not substitute one destination for the other.
+
+Before reading history, use describe_capabilities to verify that the current
+OAuth grant includes relay:history. If missing, ask the user to reconnect and
+approve the separately listed history permission. Never fall back to another
+connector, copy credentials or treat MCP messaging access as history consent.
 
 ## Recover context
 
