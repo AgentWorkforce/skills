@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "agent-relay-sessions-aws": {
+      "type": "http",
+      "url": "https://api.public.agentrelay.com/mcp"
+    }
+  }
+}
