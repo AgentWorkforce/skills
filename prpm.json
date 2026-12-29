@@ -217,7 +217,7 @@
     },
     {
       "name": "setting-up-agent-relay-desktop",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "description": "Set up or repair Agent Relay Desktop end-to-end from a running Codex or Claude session on macOS or Linux, including verified installation, headless systemd service, browser sign-in, new-session uploads, self-registration, direct delivery, webhooks, GitHub subscriptions, and delivery verification.",
       "format": "claude",
       "subtype": "skill",
@@ -231,6 +231,23 @@
       ],
       "files": [
         "skills/setting-up-agent-relay-desktop/SKILL.md"
+      ]
+    },
+    {
+      "name": "setting-up-agent-relay-linux-server",
+      "version": "0.1.0",
+      "description": "Use when Agent Relay must run on a headless Linux server and sign in to a self-hosted site such as app.agentrelay.com or a company's own Agent Relay address. Covers choosing the site's own build, a checksum-verified .deb install, the systemd user service, device approval from another computer, and proof of registration, messaging and upload.",
+      "format": "claude",
+      "subtype": "skill",
+      "tags": [
+        "agent-relay",
+        "headless",
+        "linux",
+        "self-hosted",
+        "agent-setup"
+      ],
+      "files": [
+        "skills/setting-up-agent-relay-linux-server/SKILL.md"
       ]
     },
     {
