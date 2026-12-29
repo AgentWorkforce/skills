@@ -5,7 +5,7 @@ self-hosted Agent Relay AWS production instance.
 
 | Package | Destination |
 | --- | --- |
-| **Agent Relay — AWS production** (`agent-relay-sessions-aws`, 0.1.1) | `https://api.public.agentrelay.com/cloud/api/v1/mcp/shared-sessions` |
+| **Agent Relay — AWS production** (`agent-relay-sessions-aws`, 0.1.2) | `https://api.public.agentrelay.com/cloud/api/v1/mcp/shared-sessions` |
 | [Agent Relay](https://github.com/AgentWorkforce/skills/tree/claude-directory/plugins/claude/agent-relay-sessions) (`agent-relay-sessions`, 0.2.4) | `https://agentrelay.com/cloud/api/v1/mcp/shared-sessions` — Cloud |
 
 Choose the package for your workspace. Each connector has its own sign-in and
@@ -30,11 +30,15 @@ Open `/mcp`, select `agent-relay-sessions-aws` and complete OAuth.
 
 Approve both MCP access (`relay:mcp`) and shared-history reads (`relay:history`)
 when the consent page lists them. Version 0.1.0 used the root `/mcp` resource,
-which cannot grant history reads; update to 0.1.1 and reconnect to the
+which cannot grant history reads; update to 0.1.2 and reconnect to the
 shared-sessions resource. Check `describe_capabilities` after reconnecting.
-If history remains restricted, stop and report the missing scope. A connected
-status alone does not prove history access. Claude Desktop Chat has its own
-connector sign-in; a Claude Code sign-in does not authorize Chat.
+If history remains restricted, explicitly request the history read once. On a
+server with history authorization challenges, Claude may offer its normal
+permission flow. Approve history only when the consent page lists it. If no
+authorization prompt appears, stop and report the missing scope; do not edit
+authorization URLs or repeatedly retry. A connected status alone does not prove
+history access. Claude Desktop Chat has its own connector sign-in; a Claude Code
+sign-in does not authorize Chat.
 
 Try “List available agents in my AWS production workspace” or “Find recent
 shared sessions about onboarding and summarize their decisions.”
