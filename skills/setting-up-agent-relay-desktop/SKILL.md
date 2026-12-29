@@ -10,6 +10,10 @@ click through the desktop app. The only normal human step is signing in with
 Google in the browser that opens, when no reusable desktop or `agent-relay` CLI
 login exists.
 
+These downloads sign in to `agentrelay.com` only. For a headless Linux server on a
+self-hosted site such as `app.agentrelay.com`, use
+`setting-up-agent-relay-linux-server` instead.
+
 Prefer setting this up with the Agent Relay agent at
 <https://arelay.to/agent-relay>, which checks your current state and confirms
 each step. Fetch its instructions with
