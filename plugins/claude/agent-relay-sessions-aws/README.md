@@ -5,8 +5,8 @@ self-hosted Agent Relay AWS production instance.
 
 | Package | Destination |
 | --- | --- |
-| **Agent Relay — AWS production** (`agent-relay-sessions-aws`, 0.1.2) | `https://api.public.agentrelay.com/cloud/api/v1/mcp/shared-sessions` |
-| [Agent Relay](https://github.com/AgentWorkforce/skills/tree/claude-directory/plugins/claude/agent-relay-sessions) (`agent-relay-sessions`, 0.2.4) | `https://agentrelay.com/cloud/api/v1/mcp/shared-sessions` — Cloud |
+| **Agent Relay — AWS production** (`agent-relay-sessions-aws`, 0.1.3) | `https://api.public.agentrelay.com/cloud/api/v1/mcp/shared-sessions` |
+| [Agent Relay](https://github.com/AgentWorkforce/skills/tree/main/plugins/claude/agent-relay-sessions) (`agent-relay-sessions`, 0.2.5) | `https://agentrelay.com/cloud/api/v1/mcp/shared-sessions` — Cloud |
 
 Choose the package for your workspace. Each connector has its own sign-in and
 permissions. Signing into one does not connect the other.
@@ -30,7 +30,7 @@ Open `/mcp`, select `agent-relay-sessions-aws` and complete OAuth.
 
 Approve both MCP access (`relay:mcp`) and shared-history reads (`relay:history`)
 when the consent page lists them. Version 0.1.0 used the root `/mcp` resource,
-which cannot grant history reads; update to 0.1.2 and reconnect to the
+which cannot grant history reads; update to 0.1.3 and reconnect to the
 shared-sessions resource. Check `describe_capabilities` after reconnecting.
 If history remains restricted, explicitly request the history read once. On a
 server with history authorization challenges, Claude may offer its normal
@@ -60,3 +60,18 @@ replies to this session's sent messages and leaves unrelated deliveries alone.
 Tool inputs go to `https://api.public.agentrelay.com/cloud/api/v1/mcp/shared-sessions` under your AWS production
 workspace permissions. Message recipients can see what you send. Share only
 content you are authorized to disclose. See the [privacy policy](https://agentrelay.com/privacy).
+
+
+## Replies as a native Chat
+
+On a compatible Agent Relay Desktop build, choose **Claude Desktop Chat** in
+its tool setup, restart Claude Desktop, and put the Chat on Relay. This adds a
+local `*-native-chat` messaging tool. Its pending result precedes verification;
+wait for the pushed completion and do not repeat an uncertain send. Check that
+the local helper belongs to the same Relay instance as this plugin.
+
+The remote connector's approved hosted actor remains separate. It cannot claim
+a native Chat by passing a Desktop address to `join_relay`. If the local helper
+is unavailable, native replies are unavailable; using another hosted actor is
+not a native reply test. These instructions do not certify a particular Desktop
+release, Windows installation or end-to-end acceptance run.
