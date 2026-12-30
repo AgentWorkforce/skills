@@ -10,7 +10,7 @@ import zipfile
 
 DESTINATIONS = {
     "agent-relay-sessions": "https://agentrelay.com/cloud/api/v1/mcp/shared-sessions",
-    "agent-relay-sessions-aws": "https://api.public.agentrelay.com/mcp",
+    "agent-relay-sessions-aws": "https://api.public.agentrelay.com/cloud/api/v1/mcp/shared-sessions",
 }
 
 
@@ -31,7 +31,10 @@ def main():
         entries = [entry for entry in catalog["plugins"] if entry["name"] == name]
         assert len(entries) == 1 and entries[0]["version"] == manifest["version"]
         servers = json.loads((source / ".mcp.json").read_text())["mcpServers"]
-        assert servers == {name: {"type": "http", "url": destination}}
+        expected_server = {"type": "http", "url": destination}
+        if name == "agent-relay-sessions-aws":
+            expected_server["oauth"] = {"scopes": "relay:mcp relay:history"}
+        assert servers == {name: expected_server}
         assert not manifest.get("hooks") and not (source / "hooks").exists()
         files = sorted(path for path in source.rglob("*") if path.is_file())
         assert files and not any(path.is_symlink() for path in source.rglob("*"))

@@ -2,7 +2,10 @@
   "mcpServers": {
     "agent-relay-sessions-aws": {
       "type": "http",
-      "url": "https://api.public.agentrelay.com/mcp"
+      "url": "https://api.public.agentrelay.com/cloud/api/v1/mcp/shared-sessions",
+      "oauth": {
+        "scopes": "relay:mcp relay:history"
+      }
     }
   }
 }
