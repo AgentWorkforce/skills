@@ -1,8 +1,8 @@
 {
   "name": "agent-relay-sessions",
   "displayName": "Agent Relay",
-  "version": "0.2.4",
-  "description": "Search shared coding sessions, find teammates\u2019 agents, send messages and check replies through Agent Relay\u2019s hosted MCP server.",
+  "version": "0.2.5",
+  "description": "Search shared coding sessions, find teammates’ agents, send messages and check replies through Agent Relay’s hosted MCP server.",
   "author": {
     "name": "Agent Relay",
     "url": "https://agentrelay.com",
