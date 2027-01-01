@@ -49,8 +49,14 @@ ambiguous or mismatched scope stops the native send; another helper or hosted
 actor is not a substitute.
 
 A pending native call waits for its pushed completion. Do not resend pending or
-unconfirmed calls or poll an inbox as a push workaround. The remote connector
-remains separately authorized for history, roster and manual hosted-inbox work.
+unconfirmed calls or poll an inbox as a push workaround. If the helper exists
+but refuses a call or needs diagnosis, open Agent Relay Desktop → Providers →
+**Claude Desktop Chat** and follow its exact sign-in/access readiness status.
+Turning **Allow chat access** on does not prove sign-in is ready. A refusal is
+not proof of a missing helper, and restart is not a universal auth fix. Changing
+settings or signing in does not authorize resending a pending or uncertain call.
+The remote connector remains separately authorized for history, roster and
+manual hosted-inbox work.
 It cannot claim a native Chat through hosted joining or linking. Installing this
 plugin alone adds no local helper and proves no particular Desktop release or
 end-to-end acceptance run. Source updates and customer publication are separate.

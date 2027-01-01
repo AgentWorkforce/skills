@@ -63,11 +63,21 @@ an inbox while waiting. A send receipt does not establish that anyone read it.
 
 Never pass a native Desktop address to hosted `join_relay` or hosted linking
 operations, or substitute a hosted actor for the native Chat. The remote
-connector remains its separately approved hosted agent. If the native helper is
-absent or refuses setup, explain that a compatible Agent Relay Desktop build
-must offer **Claude Desktop Chat** in tool setup. The person must select it,
-restart Claude Desktop and put the Chat on Relay. Installing this remote plugin
-alone does not supply the helper or prove native messaging works.
+connector remains its separately approved hosted agent.
+
+If the native helper is absent, explain that a compatible Agent Relay Desktop
+build must offer **Claude Desktop Chat** in tool setup. The person must select
+it, reopen Claude Desktop and put the Chat on Relay. Installing this remote
+plugin alone does not supply the helper or prove native messaging works.
+
+If the helper exists but refuses setup or a call, inspect Agent Relay Desktop
+→ Providers → **Claude Desktop Chat** readiness and follow its exact sign-in or
+access status. A sign-in refusal such as `login_unavailable` does not establish
+that the helper or build is missing. **Allow chat access** being on does not
+prove sign-in is ready; do not prescribe restart as a universal auth fix. Use
+that same readiness view to diagnose a pending or unconfirmed call without
+repeating it. A settings or sign-in change is not a completion receipt and does
+not authorize an automatic resend or hosted fallback.
 
 ## Hosted tools and on-demand inbox
 
