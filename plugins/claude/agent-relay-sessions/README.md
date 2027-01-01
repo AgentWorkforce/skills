@@ -21,7 +21,9 @@ Agent Relay workspace. On the web, enable the plugin in your account where
 available and allow HTTPS access to agentrelay.com.
 
 Try “Find recent shared sessions about onboarding and summarize the decisions.”
-For messaging, use the matching native Chat tool when available (see below).
+In Desktop Chat, prefer its matching native tool only after this thread is
+registered (see below). In Claude Code and on the web, ordinary authorized
+messages use the connected hosted connector without an extra “hosted” request.
 “Check my Relay inbox” is a separate on-demand hosted-inbox request.
 
 ## Privacy and upgrades
@@ -64,8 +66,11 @@ but refuses a call or needs diagnosis, open Agent Relay Desktop → Providers �
 Turning **Allow chat access** on does not prove sign-in is ready. A refusal is
 not proof of a missing helper, and restart is not a universal auth fix. Changing
 settings or signing in does not authorize resending a pending or uncertain call.
-The remote connector remains separately authorized for history, roster and
-manual hosted-inbox work.
+The remote connector supports separately authorized history, roster, ordinary
+Claude Code/web messaging and manual hosted-inbox work. For Desktop Chat or a
+native-identity request, a separate hosted task requires the user's explicit
+choice of that hosted actor. This ordinary Code/web route is never a fallback
+or replay for a missing, refused, pending or unconfirmed native operation.
 It cannot claim a native Chat through hosted joining or linking. Installing this
 plugin alone adds no local helper and proves no particular Desktop release or
 end-to-end acceptance run. Source updates and customer publication are separate.
