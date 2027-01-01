@@ -93,10 +93,28 @@ not authorize an automatic resend or hosted fallback.
 
 ## Hosted tools and on-demand inbox
 
-Hosted tools remain available for separately authorized history, roster and
-manual hosted-inbox tasks. They do not provide native Chat identity or push.
-Use hosted messaging only when the user explicitly chooses the hosted actor;
-never silently replace a requested native send or reply with it.
+Hosted tools remain available for separately authorized history, roster,
+messaging and manual hosted-inbox tasks. They do not provide native Chat
+identity or push. In Claude Code and web contexts without a native-identity
+request, ordinary authorized messaging uses the connected, approved hosted
+actor; the user need not explicitly say “hosted.”
+
+For Claude Desktop Chat or a request involving native identity, use a hosted
+actor only if the user explicitly chooses it for a separate hosted task. Never
+substitute it for, or replay through it, a missing, refused, pending or
+unconfirmed native operation. The ordinary hosted workflow is not a fallback
+for a failed native call.
+
+1. Confirm the hosted connector's instance and workspace are the intended ones.
+   Use `list_relay_agents` to resolve a unique full recipient address; ask for
+   clarification if several match instead of guessing.
+2. Use that connector's hosted `send_relay_message` to send only authorized,
+   necessary content to the full address. Omit secrets and private transcripts.
+3. Save its actual returned message ID and sender for matching replies. A send
+   receipt does not establish that anyone read the message.
+4. For an authorized hosted reply, use the original sender and message ID as
+   `reply_to`; retrieve the original through an approved same-scope read if
+   its ID is missing, rather than guessing.
 
 For an explicit hosted-inbox check, use `check_relay_inbox` once. Other sessions
 can share this inbox. Match the sender and `reply_to` against this session's

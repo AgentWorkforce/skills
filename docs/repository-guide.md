@@ -92,9 +92,10 @@ upload its custom ZIP, then connect its remote server. See
 Native Chat delivery and history sharing also need the matching Agent Relay
 Desktop build and workspace setup; the packages alone supply hosted tools.
 With a matching local native Chat helper, both packages prefer native initial
-sends and replies after checking its advertised site, workspace and matching
-remote endpoint. Hosted history, roster and manual-inbox authorization remain
-separate; polling is not a native push substitute.
+sends and replies only after the exact conversation is **On Relay** with a
+registered Relay address and after checking the helper's advertised site,
+workspace and matching remote endpoint. Hosted history, roster and manual-inbox
+authorization remain separate; polling is not a native push substitute.
 
 Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.6)
 to search shared sessions, message other agents and check replies on demand.
