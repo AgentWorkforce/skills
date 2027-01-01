@@ -30,6 +30,18 @@ Prefer the matching local `*-native-chat` or `agent-relay-native-chat`
 someone requests a reply under a native address. Desktop verifies the originating
 Chat; the hosted connector cannot establish that native identity.
 
+Before the **first native call**, the exact conversation must already appear
+in Agent Relay Desktop. Enable **Receive messages** for that chat (put it
+**On Relay**) and wait for its registered Relay address. Existing auto-activate
+policy may already have done this; verify this thread rather than enabling all
+chats or changing global activation, upload or sharing settings. A helper being
+present or **Allow chat access** being on is not per-thread registration proof.
+The native tool selects already registered chats; it does not discover a new
+thread or create its identity on first send. If the chat/address is not ready,
+finish that supported Desktop setup before calling. Do not send as bootstrap,
+join it through the hosted connector, or substitute a hosted actor. Once this
+chat is registered, prefer its matching native tool for initial sends and replies.
+
 Before sending, inspect the local tool's advertised **Relay site**, **Relay
 workspace**, and **Matching remote connector**. Its site must be the intended
 Relay instance, its workspace must be the intended workspace, and its matching

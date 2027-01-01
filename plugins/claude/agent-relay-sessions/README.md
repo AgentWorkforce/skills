@@ -48,6 +48,15 @@ Relay site and workspace and this package's matching remote endpoint. Missing,
 ambiguous or mismatched scope stops the native send; another helper or hosted
 actor is not a substitute.
 
+Before the first native call, find this exact conversation in Agent Relay
+Desktop, enable **Receive messages** (put it **On Relay**) and wait for its
+registered address. Existing auto-activate policy may already register it;
+verify this chat without enabling all chats or changing global sharing/upload
+settings. Helper availability and **Allow chat access** alone do not prove
+per-thread messaging readiness. The native helper selects already registered
+chats and does not create a new thread identity on first send. Finish Desktop
+setup first; do not send to bootstrap it or join it through the hosted connector.
+
 A pending native call waits for its pushed completion. Do not resend pending or
 unconfirmed calls or poll an inbox as a push workaround. If the helper exists
 but refuses a call or needs diagnosis, open Agent Relay Desktop → Providers →
