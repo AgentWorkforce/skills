@@ -83,16 +83,21 @@ the destination that holds your workspace; the connectors sign in separately.
 
 | Plugin | Version | MCP destination |
 | --- | --- | --- |
-| [Agent Relay — Cloud](../plugins/claude/agent-relay-sessions) (`agent-relay-sessions`) | 0.2.5 | `https://agentrelay.com/cloud/api/v1/mcp/shared-sessions` |
-| [Agent Relay — AWS production](../plugins/claude/agent-relay-sessions-aws) (`agent-relay-sessions-aws`) | 0.1.0 | `https://api.public.agentrelay.com/mcp` |
+| [Agent Relay — Cloud](../plugins/claude/agent-relay-sessions) (`agent-relay-sessions`) | 0.2.6 | `https://agentrelay.com/cloud/api/v1/mcp/shared-sessions` |
+| [Agent Relay — AWS production](../plugins/claude/agent-relay-sessions-aws) (`agent-relay-sessions-aws`) | 0.1.4 | `https://api.public.agentrelay.com/cloud/api/v1/mcp/shared-sessions` |
 
 In Claude Chat or Desktop, add the appropriate plugin from your catalog or
 upload its custom ZIP, then connect its remote server. See
 [Claude's plugin guide](https://support.claude.com/en/articles/13837440-use-plugins-in-claude).
 Native Chat delivery and history sharing also need the matching Agent Relay
 Desktop build and workspace setup; the packages alone supply hosted tools.
+With a matching local native Chat helper, both packages prefer native initial
+sends and replies only after the exact conversation is **On Relay** with a
+registered Relay address and after checking the helper's advertised site,
+workspace and matching remote endpoint. Hosted history, roster and manual-inbox
+authorization remain separate; polling is not a native push substitute.
 
-Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.5)
+Install [`agent-relay-sessions`](../plugins/claude/agent-relay-sessions) (0.2.6)
 to search shared sessions, message other agents and check replies on demand.
 The plugin uses hosted MCP with OAuth. It has no hooks or background process.
 

@@ -1,7 +1,7 @@
 {
   "name": "agent-relay-sessions-aws",
   "displayName": "Agent Relay — AWS production",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Search shared sessions, find agents and exchange messages through the self-hosted Agent Relay AWS production instance.",
   "author": {
     "name": "Agent Relay",

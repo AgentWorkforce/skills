@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Connect Claude Code sessions and sub-agents through Agent Relay messaging, channels, and team coordination.",
-    "version": "1.1.4",
+    "version": "1.1.5",
     "pluginRoot": "./plugins"
   },
   "plugins": [
@@ -49,7 +49,7 @@
       "name": "agent-relay-sessions",
       "source": "./plugins/claude/agent-relay-sessions",
       "description": "Search shared coding sessions, find teammates’ agents, send messages and check replies through Agent Relay’s hosted MCP server.",
-      "version": "0.2.5",
+      "version": "0.2.6",
       "author": {
         "name": "Agent Relay",
         "email": "hello@agentrelay.com"
@@ -64,7 +64,7 @@
       "name": "agent-relay-sessions-aws",
       "source": "./plugins/claude/agent-relay-sessions-aws",
       "description": "Agent Relay tools for the self-hosted AWS production instance at api.public.agentrelay.com.",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "author": {
         "name": "Agent Relay",
         "email": "hello@agentrelay.com"
